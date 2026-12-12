@@ -198,6 +198,28 @@ export function evaluateAlerts({ session, metrics, settings, detectedBalance, ba
     }
   }
 
+  // Alerta de saldo zero ou saldo insuficiente para o valor no campo de aposta
+  if (detectedBalance && typeof detectedBalance.value === 'number') {
+    const cur = detectedBalance.currency || 'MZN';
+    if (detectedBalance.value <= 0) {
+      alerts.push({
+        id: 'zero_balance',
+        severity: 'critical',
+        suggestedPauseMinutes: 30,
+        title: `Sem saldo disponível (${formatMT(0, cur)})`,
+        message: 'A sua conta está sem saldo. Evite depositar por impulso - considere encerrar ou fazer uma pausa.'
+      });
+    } else if (liveStakes && typeof liveStakes.maxStake === 'number' && liveStakes.maxStake > detectedBalance.value) {
+      alerts.push({
+        id: 'insufficient_balance_stake',
+        severity: 'critical',
+        suggestedPauseMinutes: 15,
+        title: `Saldo insuficiente (${formatMT(detectedBalance.value, cur)} < ${formatMT(liveStakes.maxStake, cur)})`,
+        message: 'O valor no campo de aposta é superior ao seu saldo real actual.'
+      });
+    }
+  }
+
   // Aviso de leitura passiva se o campo de aposta no Aviator ultrapassar o máximo configurado
   if (liveStakes && typeof liveStakes.maxStake === 'number' && liveStakes.maxStake > maxBet) {
     const isRiskyState =

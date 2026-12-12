@@ -294,8 +294,11 @@ async function render() {
     els.btnCooldown.textContent = 'Pausa 5m';
   }
 
-  // Mensagem clara em baixo: a ganhar / no prejuízo / equilibrado
-  if (!activeSession?.active) {
+  // Mensagem clara em baixo: sem saldo / a ganhar / no prejuízo / equilibrado
+  if (detectedBalance && typeof detectedBalance.value === 'number' && detectedBalance.value <= 0) {
+    els.sessionStatusBanner.textContent = 'Sem saldo disponível - evite depositar por impulso.';
+    els.sessionStatusBanner.className = 'status-msg loss-high';
+  } else if (!activeSession?.active) {
     els.sessionStatusBanner.textContent = 'Inicie uma sessão para acompanhar ganhos e perdas.';
     els.sessionStatusBanner.className = 'status-msg neutral';
   } else if (displayLoss >= settings.sessionLossLimit) {
