@@ -77,17 +77,18 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return false;
 });
 
-// Quando o utilizador fecha a aba da PremierBet, actualizar imediatamente para Offline
+// Quando o utilizador fecha a aba do Aviator, actualizar imediatamente para Offline
 chrome.tabs.onRemoved.addListener(async () => {
   try {
     const tabs = await chrome.tabs.query({
       url: ['https://premierbet.co.mz/*', 'https://www.premierbet.co.mz/*']
     });
-    if (!tabs || tabs.length === 0) {
+    const hasAviatorTab = (tabs || []).some((t) => (t.url || '').toLowerCase().includes('aviator'));
+    if (!hasAviatorTab) {
       await chrome.storage.local.set({
         arm_connection: {
           status: 'no_data',
-          message: 'Offline - abra a PremierBet',
+          message: 'Offline - abra o jogo Aviator',
           url: null,
           tabId: null,
           isAviatorPage: false,

@@ -120,20 +120,24 @@ async function render() {
   currentState = state;
   const { settings, connection, detectedBalance, balanceHistory, rounds, activeSession, liveStakes } = state;
 
-  // Verificar em tempo real se existe aba PremierBet aberta e se o último ping é recente (< 20s)
+  // Verificar em tempo real se existe uma aba ABERTA NO JOGO AVIATOR e se o ping é recente (< 20s)
   const openTabs = await new Promise((resolve) => {
     chrome.tabs.query({ url: ['https://premierbet.co.mz/*', 'https://www.premierbet.co.mz/*'] }, (tabs) => {
       void chrome.runtime.lastError;
       resolve(tabs || []);
     });
   });
+  const aviatorTabs = openTabs.filter((t) => (t.url || '').toLowerCase().includes('aviator'));
   const pingFresh = Boolean(connection?.lastPingAt && (Date.now() - new Date(connection.lastPingAt).getTime()) < 20000);
   let effectiveStatus = connection?.status || 'waiting';
-  let effectiveMessage = connection?.message || 'Offline - abra a PremierBet';
+  let effectiveMessage = connection?.message || 'Offline - abra o jogo Aviator';
 
   if (openTabs.length === 0) {
     effectiveStatus = 'no_data';
     effectiveMessage = 'Offline - abra a PremierBet';
+  } else if (aviatorTabs.length === 0) {
+    effectiveStatus = 'no_data';
+    effectiveMessage = 'Offline - abra o jogo Aviator';
   } else if (!pingFresh) {
     effectiveStatus = 'waiting';
     effectiveMessage = 'Offline - recarregue o Aviator (F5)';
