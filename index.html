@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviator Risk Manager - Gestão de Banca para Chrome</title>
+  <meta name="description" content="Extensão gratuita Manifest V3 para gestão de banca, controlo de perdas e prevenção de apostas impulsivas no Aviator (PremierBet Moçambique)." />
+  <style>
+    :root {
+      --bg: #090b0f;
+      --surface: #12161e;
+      --surface-2: #1a202c;
+      --border: #252e3d;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --dim: #6b7280;
+      --green: #22c55e;
+      --green-soft: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #3b82f6;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      background:
+        radial-gradient(circle at 20% 0%, rgba(34, 197, 94, 0.08), transparent 40%),
+        radial-gradient(circle at 80% 10%, rgba(59, 130, 246, 0.07), transparent 38%),
+        var(--bg);
+      color: var(--text);
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 22px;
+    }
+
+    /* Nav */
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 22px 0;
+      border-bottom: 1px solid rgba(37, 46, 61, 0.6);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 12px rgba(34, 197, 94, 0.8);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      font-size: 13.5px;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--text);
+    }
+
+    /* Hero */
+    .hero {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 44px;
+      align-items: center;
+      padding: 68px 0 56px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--green);
+      background: var(--green-soft);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+    }
+
+    .hero h1 {
+      font-size: clamp(32px, 4.4vw, 48px);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      font-weight: 800;
+      margin-bottom: 16px;
+    }
+
+    .hero h1 span {
+      color: var(--green);
+    }
+
+    .hero p {
+      font-size: 16px;
+      color: var(--muted);
+      max-width: 540px;
+      margin-bottom: 26px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 22px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+
+    .btn:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    .btn-primary {
+      background: var(--green);
+      color: #052e16;
+      box-shadow: 0 8px 28px rgba(34, 197, 94, 0.25);
+    }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .meta-line {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: var(--dim);
+    }
+
+    /* Preview Card (Mock Side Panel) */
+    .preview-shell {
+      background: #0c0f14;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .mock-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .mock-badge {
+      font-size: 10.5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+
+    .mock-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+
+    .mock-grid {
+      display: grid;
+      grid-template-columns: 1fr 1px 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .mock-divider {
+      height: 38px;
+      background: var(--border);
+    }
+
+    .mock-label {
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .mock-val {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .mock-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    .text-pos { color: var(--green); }
+    .text-neg { color: var(--red); }
+
+    .mock-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+
+    .bar-track {
+      height: 6px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      width: 22%;
+      height: 100%;
+      background: var(--green);
+      border-radius: 999px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+
+    .chip {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+
+    .chip.r { color: #ef4444; border-color: rgba(239,68,68,0.5); }
+    .chip.a { color: #f59e0b; border-color: rgba(245,158,11,0.5); }
+    .chip.b { color: #3b82f6; border-color: rgba(59,130,246,0.5); }
+    .chip.g { color: #22c55e; border-color: rgba(34,197,94,0.5); }
+
+    .mock-status {
+      text-align: center;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--green-soft);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    /* Sections */
+    section {
+      padding: 52px 0;
+    }
+
+    .sec-head {
+      text-align: center;
+      margin-bottom: 34px;
+    }
+
+    .sec-head h2 {
+      font-size: 28px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+
+    .sec-head p {
+      color: var(--muted);
+      font-size: 14.5px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .f-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .f-card h3 {
+      font-size: 15px;
+      font-weight: 700;
+      margin-bottom: 7px;
+    }
+
+    .f-card p {
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    /* Steps */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--green-soft);
+      color: var(--green);
+      font-weight: 800;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .step-card h4 {
+      font-size: 14px;
+      margin-bottom: 5px;
+    }
+
+    .step-card p {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .step-card code {
+      background: var(--surface-2);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11.5px;
+      color: #e5e7eb;
+    }
+
+    /* Notice */
+    .notice {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--amber);
+      border-radius: 10px;
+      padding: 18px 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .notice strong {
+      color: var(--text);
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 26px 0 34px;
+      margin-top: 24px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      font-size: 12.5px;
+      color: var(--dim);
+    }
+
+    footer a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+
+    footer a:hover {
+      color: var(--text);
+    }
+
+    @media (max-width: 900px) {
+      .hero {
+        grid-template-columns: 1fr;
+        padding: 44px 0 36px;
+      }
+      .features-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .steps-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 600px) {
+      .features-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+      .nav-links {
+        gap: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="nav">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span>Aviator Risk Manager</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#funcionalidades">Funcionalidades</a>
+        <a href="#instalar">Instalação</a>
+        <a href="https://github.com/armtoolsmz/aviator-risk-manager/releases/tag/v2.13.1" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div>
+          <span class="pill">v2.13.1 - Gratuito &amp; 100% Local</span>
+          <h1>Proteja a sua banca no <span>Aviator</span> com disciplina.</h1>
+          <p>
+            Extensão Manifest V3 para Google Chrome com Painel Lateral fixo, leitura automática do saldo real em MZN, metas e limites configuráveis, sistema anti-impulso e relatório diário em CSV.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="https://github.com/armtoolsmz/aviator-risk-manager/releases/download/v2.13.1/aviator-risk-manager-v2.13.1.zip">
+              Descarregar Extensão (.zip)
+            </a>
+            <a class="btn btn-secondary" href="#instalar">Como Instalar</a>
+          </div>
+          <div class="meta-line">
+            Compatível com Google Chrome, Microsoft Edge, Brave e Opera (Desktop). Apenas 55 KB.
+          </div>
+        </div>
+
+        <aside class="preview-shell" aria-label="Pré-visualização do Painel Lateral">
+          <div class="mock-head">
+            <span><span class="brand-dot" style="display:inline-block;margin-right:6px;width:8px;height:8px;"></span>Aviator Risk Manager</span>
+            <span class="mock-badge">Ligado</span>
+          </div>
+          <div class="mock-card mock-grid">
+            <div>
+              <div class="mock-label">Saldo Real</div>
+              <div class="mock-val">2 500,00 MZN</div>
+              <div class="mock-sub text-pos">Última: +15,00 MZN</div>
+            </div>
+            <div class="mock-divider"></div>
+            <div style="text-align:right;">
+              <div class="mock-label">Sessão (L/P)</div>
+              <div class="mock-val text-pos">+85,00 MZN</div>
+              <div class="mock-sub">Hoje: 24m (24/60m)</div>
+            </div>
+          </div>
+          <div class="mock-card">
+            <div class="mock-row">
+              <span class="mock-label">Limite de Perda (10%)</span>
+              <strong>0 / 250 MZN</strong>
+            </div>
+            <div class="bar-track"><div class="bar-fill"></div></div>
+            <div class="mock-row" style="margin-top:8px;margin-bottom:0;padding-top:7px;border-top:1px solid var(--border);">
+              <span class="mock-label">Meta Stop-Win (50%)</span>
+              <strong class="text-pos">85 / 1250 MZN</strong>
+            </div>
+          </div>
+          <div class="mock-card">
+            <div class="mock-row">
+              <span class="mock-label">Últimas Rondas</span>
+              <span class="mock-sub">Média 3.86x</span>
+            </div>
+            <div class="chips">
+              <span class="chip g">26.37x</span>
+              <span class="chip g">7.88x</span>
+              <span class="chip a">1.98x</span>
+              <span class="chip r">1.00x</span>
+              <span class="chip b">2.66x</span>
+              <span class="chip r">1.25x</span>
+            </div>
+          </div>
+          <div class="mock-status">Está em lucro (+85,00 MZN) - proteja os ganhos.</div>
+        </aside>
+      </section>
+
+      <section id="funcionalidades">
+        <div class="sec-head">
+          <h2>Feita para controlo, não para promessas falsas</h2>
+          <p>Acompanhe a sua sessão em tempo real sem tapar o jogo e sem recolher nenhum dado pessoal.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="f-card">
+            <h3>Painel Lateral Fixo</h3>
+            <p>Usa o Chrome Side Panel nativo para permanecer visível à direita mesmo quando clica em Aposta ou Levantar.</p>
+          </div>
+          <div class="f-card">
+            <h3>Metas e Limites Automáticos</h3>
+            <p>Define por padrão Meta (Stop-Win) de 50% e Limite de Perda (Stop-Loss) de 10% da banca actual, com edição manual rápida.</p>
+          </div>
+          <div class="f-card">
+            <h3>Sistema Anti-Impulso</h3>
+            <p>Detecta ritmo acelerado, escalada de perdas e sequências negativas. Inclui ecrã de pausa desfocado com dicas interactivas por perfil.</p>
+          </div>
+          <div class="f-card">
+            <h3>Leitura Passiva Segura</h3>
+            <p>Acompanha saldo real, total jogado e alerta se o campo de aposta ultrapassar o máximo habitual, sem mexer nos botões do jogo.</p>
+          </div>
+          <div class="f-card">
+            <h3>Controlo de Horas &amp; Relatório Diário</h3>
+            <p>Soma o tempo jogado hoje com incentivos de pausa (1h / 2h / 3h+) e exporta relatórios diários e sessões em CSV.</p>
+          </div>
+          <div class="f-card">
+            <h3>100% Local &amp; Silenciosa</h3>
+            <p>Todos os dados ficam guardados apenas no seu browser (chrome.storage.local). Sem contas, sem servidores externos e sem som.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="instalar">
+        <div class="sec-head">
+          <h2>Instalação em menos de 1 minuto</h2>
+          <p>Gratuita e sem necessidade de loja paga.</p>
+        </div>
+
+        <div class="steps-grid">
+          <div class="step-card">
+            <span class="step-num">1</span>
+            <h4>Descarregar e extrair</h4>
+            <p>Clique no botão de download acima e extraia o ficheiro <code>.zip</code> para uma pasta fixa no seu computador.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">2</span>
+            <h4>Abrir extensões</h4>
+            <p>No Chrome, aceda a <code>chrome://extensions</code> (ou <code>edge://extensions</code> no Edge).</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">3</span>
+            <h4>Carregar a pasta</h4>
+            <p>Active <strong>Modo de programador</strong>, clique em <strong>Carregar sem compactação</strong> e seleccione a pasta extraída.</p>
+          </div>
+          <div class="step-card">
+            <span class="step-num">4</span>
+            <h4>Abrir o Aviator</h4>
+            <p>Aceda à PremierBet Moçambique, carregue em <strong>F5</strong> e clique no ícone da extensão para abrir o painel.</p>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="notice">
+          <strong>Aviso de Jogo Responsável e Transparência:</strong>
+          Cada ronda do Aviator é gerada por um sistema aleatório e independente. As estatísticas e gráficos apresentados pelo Aviator Risk Manager mostram exclusivamente resultados anteriores e <strong>não</strong> constituem previsões nem garantias de ganho. A extensão não recolhe senhas, cookies ou tokens e não executa apostas automáticas.
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div>Aviator Risk Manager v2.13.1 - Ferramenta independente de gestão de banca</div>
+      <div>
+        <a href="https://github.com/armtoolsmz/aviator-risk-manager/releases/tag/v2.13.1" target="_blank" rel="noopener">GitHub Releases</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>
