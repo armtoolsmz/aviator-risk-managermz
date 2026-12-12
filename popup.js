@@ -341,8 +341,12 @@ async function render() {
   } else if (displayPnL < 0) {
     els.sessionStatusBanner.textContent = `Está no prejuízo (${formatMT(displayPnL, displayCurrency)}) - mantenha o controlo.`;
     els.sessionStatusBanner.className = 'status-msg loss';
-  } else if (displayPnL >= profitTarget) {
-    els.sessionStatusBanner.textContent = `Parabéns! Meta atingida (+${formatMT(displayPnL, displayCurrency)})! Saia agora para proteger o lucro.`;
+  } else if (displayPnL >= profitTarget || activeSession?.profitTargetReachedAt) {
+    const playsAfter = Number(activeSession?.playsAfterTarget || 0);
+    const left = Math.max(0, 2 - playsAfter);
+    els.sessionStatusBanner.textContent = activeSession?.autoPauseTriggeredForTarget
+      ? `Meta atingida! Pausa de 15m activada para proteger o lucro.`
+      : `Meta atingida! Clique em Terminar (${left} jogada(s) até pausa auto).`;
     els.sessionStatusBanner.className = 'status-msg profit';
     if (activeSession?.id && celebratedSessionId !== activeSession.id) {
       celebratedSessionId = activeSession.id;

@@ -206,6 +206,29 @@ async function handleContentUpdate(payload, sender) {
         sessionDirty = true;
       }
 
+      // Protecção Stop-Win: aviso ao atingir a meta + pausa automática (15 min) após 2 jogadas sem encerrar
+      const profitTarget = Number(data.arm_settings?.sessionProfitTarget ?? 100);
+      if (typeof startRef === 'number' && profitTarget > 0) {
+        const livePnL = incomingBalance.value - startRef;
+        if (!nextSession.profitTargetReachedAt && livePnL >= profitTarget) {
+          nextSession.profitTargetReachedAt = now;
+          nextSession.playsAfterTarget = 0;
+          sessionDirty = true;
+        } else if (
+          changed &&
+          nextSession.profitTargetReachedAt &&
+          !nextSession.autoPauseTriggeredForTarget
+        ) {
+          const plays = (Number(nextSession.playsAfterTarget) || 0) + 1;
+          nextSession.playsAfterTarget = plays;
+          if (plays >= 2) {
+            nextSession.autoPauseTriggeredForTarget = true;
+            updates.arm_cooldown_until = Date.now() + 15 * 60 * 1000;
+          }
+          sessionDirty = true;
+        }
+      }
+
       if (sessionDirty) {
         updates.arm_active_session = nextSession;
       }

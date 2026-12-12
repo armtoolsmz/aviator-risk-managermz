@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Aviator Risk Manager",
-  "version": "2.17.0",
+  "version": "2.18.0",
   "description": "Painel lateral fixo com gestão de banca, leitura automática de saldo/histórico, estatísticas descritivas e alertas de risco para Aviator na PremierBet Moçambique.",
   "permissions": [
     "storage",
