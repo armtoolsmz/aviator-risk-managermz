@@ -191,6 +191,21 @@ async function handleContentUpdate(payload, sender) {
         }
       }
 
+      // Activar pausa anti-impulso automaticamente (30 min) 1x por sessão ao atingir o limite de perda
+      const startRef = nextSession.detectedBalanceStart;
+      const lossLimit = Number(data.arm_settings?.sessionLossLimit ?? 100);
+      if (
+        typeof startRef === 'number' &&
+        lossLimit > 0 &&
+        (startRef - incomingBalance.value) >= lossLimit &&
+        !nextSession.autoPauseTriggeredForLimit
+      ) {
+        nextSession.autoPauseTriggeredForLimit = true;
+        nextSession.locked = true;
+        updates.arm_cooldown_until = Date.now() + 30 * 60 * 1000;
+        sessionDirty = true;
+      }
+
       if (sessionDirty) {
         updates.arm_active_session = nextSession;
       }
