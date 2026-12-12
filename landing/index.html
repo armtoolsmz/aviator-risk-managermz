@@ -19,6 +19,26 @@
       --amber: #f59e0b;
       --red: #ef4444;
       --blue: #3b82f6;
+      --shell-bg: #0c0f14;
+      --nav-border: rgba(37, 46, 61, 0.6);
+      --status-text: #86efac;
+      --code-text: #e5e7eb;
+    }
+
+    [data-theme="light"] {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-2: #eef2f6;
+      --border: #dde3ec;
+      --text: #0f172a;
+      --muted: #475569;
+      --dim: #64748b;
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.12);
+      --shell-bg: #f1f5f9;
+      --nav-border: rgba(203, 213, 225, 0.8);
+      --status-text: #166534;
+      --code-text: #0f172a;
     }
 
     * {
@@ -40,6 +60,7 @@
       font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
       line-height: 1.55;
       min-height: 100vh;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
 
     .container {
@@ -54,7 +75,23 @@
       align-items: center;
       justify-content: space-between;
       padding: 22px 0;
-      border-bottom: 1px solid rgba(37, 46, 61, 0.6);
+      border-bottom: 1px solid var(--nav-border);
+    }
+
+    .theme-btn {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .theme-btn:hover {
+      background: var(--surface-2);
     }
 
     .brand {
@@ -178,11 +215,11 @@
 
     /* Preview Card (Mock Side Panel) */
     .preview-shell {
-      background: #0c0f14;
+      background: var(--shell-bg);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 16px;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.22);
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -293,7 +330,7 @@
       padding: 7px 10px;
       border-radius: 8px;
       background: var(--green-soft);
-      color: #86efac;
+      color: var(--status-text);
       border: 1px solid rgba(34, 197, 94, 0.35);
     }
 
@@ -388,7 +425,7 @@
       padding: 1px 5px;
       border-radius: 4px;
       font-size: 11.5px;
-      color: #e5e7eb;
+      color: var(--code-text);
     }
 
     /* Notice */
@@ -463,6 +500,7 @@
         <a href="#funcionalidades">Funcionalidades</a>
         <a href="#instalar">Instalação</a>
         <a id="navGithubLink" href="https://github.com/armtoolsmz/aviator-risk-manager/releases/latest" target="_blank" rel="noopener">GitHub</a>
+        <button id="themeToggle" class="theme-btn" type="button" aria-label="Alternar tema">☀ Claro</button>
       </nav>
     </header>
 
@@ -613,6 +651,29 @@
   </div>
 
   <script>
+    (function initThemeToggle() {
+      const btn = document.getElementById('themeToggle');
+      const root = document.documentElement;
+      const saved = localStorage.getItem('arm_landing_theme');
+      function apply(theme) {
+        if (theme === 'light') {
+          root.setAttribute('data-theme', 'light');
+          if (btn) btn.textContent = '🌙 Escuro';
+        } else {
+          root.removeAttribute('data-theme');
+          if (btn) btn.textContent = '☀ Claro';
+        }
+      }
+      apply(saved === 'light' ? 'light' : 'dark');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+          localStorage.setItem('arm_landing_theme', next);
+          apply(next);
+        });
+      }
+    })();
+
     (async function syncLatestRelease() {
       try {
         const res = await fetch('https://api.github.com/repos/armtoolsmz/aviator-risk-manager/releases/latest', {
