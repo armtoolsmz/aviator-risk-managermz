@@ -77,6 +77,33 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return false;
 });
 
+// Quando o utilizador fecha a aba da PremierBet, actualizar imediatamente para Offline
+chrome.tabs.onRemoved.addListener(async () => {
+  try {
+    const tabs = await chrome.tabs.query({
+      url: ['https://premierbet.co.mz/*', 'https://www.premierbet.co.mz/*']
+    });
+    if (!tabs || tabs.length === 0) {
+      await chrome.storage.local.set({
+        arm_connection: {
+          status: 'no_data',
+          message: 'Offline - abra a PremierBet',
+          url: null,
+          tabId: null,
+          isAviatorPage: false,
+          isLoggedOutHint: false,
+          iframeStatus: 'none',
+          limitations: [],
+          lastPingAt: null,
+          lastGameFrameAt: null
+        }
+      });
+    }
+  } catch (_e) {
+    // ignorar
+  }
+});
+
 async function handleContentUpdate(payload, sender) {
   const now = new Date().toISOString();
   const senderUrl = (sender?.url || '').toLowerCase();

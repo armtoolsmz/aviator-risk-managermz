@@ -120,21 +120,45 @@ async function render() {
   currentState = state;
   const { settings, connection, detectedBalance, balanceHistory, rounds, activeSession, liveStakes } = state;
 
+  // Verificar em tempo real se existe aba PremierBet aberta e se o último ping é recente (< 20s)
+  const openTabs = await new Promise((resolve) => {
+    chrome.tabs.query({ url: ['https://premierbet.co.mz/*', 'https://www.premierbet.co.mz/*'] }, (tabs) => {
+      void chrome.runtime.lastError;
+      resolve(tabs || []);
+    });
+  });
+  const pingFresh = Boolean(connection?.lastPingAt && (Date.now() - new Date(connection.lastPingAt).getTime()) < 20000);
+  let effectiveStatus = connection?.status || 'waiting';
+  let effectiveMessage = connection?.message || 'Offline - abra a PremierBet';
+
+  if (openTabs.length === 0) {
+    effectiveStatus = 'no_data';
+    effectiveMessage = 'Offline - abra a PremierBet';
+  } else if (!pingFresh) {
+    effectiveStatus = 'waiting';
+    effectiveMessage = 'Offline - recarregue o Aviator (F5)';
+  } else if (connection?.isLoggedOutHint) {
+    effectiveStatus = 'no_data';
+    effectiveMessage = 'Offline - inicie sessão na PremierBet';
+  }
+
   // Estado de ligação
-  const badge = getConnectionBadgeInfo(connection);
+  const effectiveConn = { ...connection, status: effectiveStatus, message: effectiveMessage };
+  const badge = getConnectionBadgeInfo(effectiveConn);
   const shortLabels = {
     connected: 'Ligado',
-    waiting: 'A aguardar',
-    no_data: 'Sem dados',
+    waiting: 'Offline',
+    no_data: 'Offline',
     error: 'Erro'
   };
-  els.connBadge.textContent = shortLabels[connection?.status] || badge.label;
+  els.connBadge.textContent = shortLabels[effectiveStatus] || badge.label;
   els.connBadge.className = `badge ${badge.className}`;
-  els.connBadge.title = connection?.message || '';
-  els.statusDot.className = `dot ${connection?.status === 'connected' ? 'connected' : connection?.status === 'error' ? 'error' : ''}`;
+  els.connBadge.title = effectiveMessage;
+  els.statusDot.className = `dot ${effectiveStatus === 'connected' ? 'connected' : effectiveStatus === 'error' ? 'error' : ''}`;
 
   // Saldo real detectado + última variação automática
-  if (detectedBalance && typeof detectedBalance.value === 'number') {
+  const showLiveBalance = effectiveStatus === 'connected' && detectedBalance && typeof detectedBalance.value === 'number';
+  if (showLiveBalance) {
     const cur = detectedBalance.currency || 'MZN';
     els.detectedBalance.textContent = formatMT(detectedBalance.value, cur);
     if (typeof detectedBalance.previousValue === 'number' && detectedBalance.previousValue !== detectedBalance.value) {
@@ -148,7 +172,7 @@ async function render() {
     }
   } else {
     els.detectedBalance.textContent = '-';
-    els.detectedMeta.textContent = connection?.message || detectedBalance?.error || 'Sem leitura';
+    els.detectedMeta.textContent = effectiveMessage;
     els.detectedMeta.className = 'sub';
   }
 
@@ -241,9 +265,9 @@ async function render() {
     session: activeSession,
     metrics: effectiveMetrics,
     settings,
-    detectedBalance,
+    detectedBalance: effectiveStatus === 'connected' ? detectedBalance : null,
     balanceHistory,
-    liveStakes
+    liveStakes: effectiveStatus === 'connected' ? liveStakes : null
   });
 
   // Alertas de tempo diário acumulado (prevenção de jogo excessivo)
@@ -294,8 +318,11 @@ async function render() {
     els.btnCooldown.textContent = 'Pausa 5m';
   }
 
-  // Mensagem clara em baixo: sem saldo / a ganhar / no prejuízo / equilibrado
-  if (detectedBalance && typeof detectedBalance.value === 'number' && detectedBalance.value <= 0) {
+  // Mensagem clara em baixo: offline / sem saldo / a ganhar / no prejuízo / equilibrado
+  if (effectiveStatus !== 'connected') {
+    els.sessionStatusBanner.textContent = effectiveMessage;
+    els.sessionStatusBanner.className = 'status-msg neutral';
+  } else if (detectedBalance && typeof detectedBalance.value === 'number' && detectedBalance.value <= 0) {
     els.sessionStatusBanner.textContent = 'Sem saldo disponível - evite depositar por impulso.';
     els.sessionStatusBanner.className = 'status-msg loss-high';
   } else if (!activeSession?.active) {
@@ -442,4 +469,5 @@ els.btnForceScan.addEventListener('click', async () => {
 });
 
 onStorageChanged(() => render());
+setInterval(render, 5000);
 render();

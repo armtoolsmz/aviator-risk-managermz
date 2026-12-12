@@ -1,4 +1,4 @@
-# Aviator Risk Manager v2.15.0
+# Aviator Risk Manager v2.16.0
 
 Extensão Manifest V3 para Google Chrome (e browsers Chromium como Edge, Brave e Opera) focada em **gestão de banca, controlo de perdas e prevenção de apostas impulsivas** no Aviator da PremierBet Moçambique.
 
@@ -20,7 +20,7 @@ Extensão Manifest V3 para Google Chrome (e browsers Chromium como Edge, Brave e
 
 ## Como instalar (grátis)
 
-1. Descarregue e extraia o ficheiro **`aviator-risk-manager-v2.15.0.zip`**.
+1. Descarregue e extraia o ficheiro **`aviator-risk-manager-v2.16.0.zip`**.
 2. Abra o Google Chrome e aceda a `chrome://extensions`.
 3. Active **Modo de programador** (canto superior direito).
 4. Clique em **Carregar sem compactação** e seleccione a pasta extraída.
