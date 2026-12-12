@@ -526,38 +526,38 @@
         <aside class="preview-shell" aria-label="Pré-visualização do Painel Lateral">
           <div class="mock-head">
             <span><span class="brand-dot" style="display:inline-block;margin-right:6px;width:8px;height:8px;"></span>Aviator Risk Manager</span>
-            <span class="mock-badge">Ligado</span>
+            <span class="mock-badge">Ligado - Demo</span>
           </div>
           <div class="mock-card mock-grid">
             <div>
               <div class="mock-label">Saldo Real</div>
-              <div class="mock-val">2 500,00 MZN</div>
-              <div class="mock-sub text-pos">Última: +15,00 MZN</div>
+              <div id="mockBalance" class="mock-val">2 500,00 MZN</div>
+              <div id="mockLastDelta" class="mock-sub text-pos">Última: +15,00 MZN</div>
             </div>
             <div class="mock-divider"></div>
             <div style="text-align:right;">
               <div class="mock-label">Sessão (L/P)</div>
-              <div class="mock-val text-pos">+85,00 MZN</div>
-              <div class="mock-sub">Hoje: 24m (24/60m)</div>
+              <div id="mockPnL" class="mock-val text-pos">+85,00 MZN</div>
+              <div id="mockTime" class="mock-sub">Hoje: 24m (24/60m)</div>
             </div>
           </div>
           <div class="mock-card">
             <div class="mock-row">
               <span class="mock-label">Limite de Perda (10%)</span>
-              <strong>0 / 250 MZN</strong>
+              <strong id="mockLossText">0 / 250 MZN</strong>
             </div>
-            <div class="bar-track"><div class="bar-fill"></div></div>
+            <div class="bar-track"><div id="mockLossBar" class="bar-fill" style="width:0%;transition:width 0.35s ease,background 0.35s ease;"></div></div>
             <div class="mock-row" style="margin-top:8px;margin-bottom:0;padding-top:7px;border-top:1px solid var(--border);">
               <span class="mock-label">Meta Stop-Win (50%)</span>
-              <strong class="text-pos">85 / 1250 MZN</strong>
+              <strong id="mockProfitText" class="text-pos">85 / 1250 MZN</strong>
             </div>
           </div>
           <div class="mock-card">
             <div class="mock-row">
               <span class="mock-label">Últimas Rondas</span>
-              <span class="mock-sub">Média 3.86x</span>
+              <span id="mockAvg" class="mock-sub">Média 3.86x</span>
             </div>
-            <div class="chips">
+            <div id="mockChips" class="chips">
               <span class="chip g">26.37x</span>
               <span class="chip g">7.88x</span>
               <span class="chip a">1.98x</span>
@@ -566,7 +566,7 @@
               <span class="chip r">1.25x</span>
             </div>
           </div>
-          <div class="mock-status">Está em lucro (+85,00 MZN) - proteja os ganhos.</div>
+          <div id="mockStatus" class="mock-status">Está em lucro (+85,00 MZN) - proteja os ganhos.</div>
         </aside>
       </section>
 
@@ -672,6 +672,96 @@
           apply(next);
         });
       }
+    })();
+
+    (function initLiveDemo() {
+      const balEl = document.getElementById('mockBalance');
+      const lastEl = document.getElementById('mockLastDelta');
+      const pnlEl = document.getElementById('mockPnL');
+      const timeEl = document.getElementById('mockTime');
+      const lossTextEl = document.getElementById('mockLossText');
+      const lossBarEl = document.getElementById('mockLossBar');
+      const profitTextEl = document.getElementById('mockProfitText');
+      const avgEl = document.getElementById('mockAvg');
+      const chipsEl = document.getElementById('mockChips');
+      const statusEl = document.getElementById('mockStatus');
+      if (!balEl || !chipsEl) return;
+
+      const startBal = 2500;
+      const lossLimit = 250;
+      const profitTarget = 1250;
+      let balance = 2585;
+      let minutes = 24;
+      let rounds = [26.37, 7.88, 1.98, 1.00, 2.66, 1.25];
+      let ticks = 0;
+
+      const fmt = (n) => n.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const chipCls = (v) => (v < 1.5 ? 'r' : v < 2 ? 'a' : v < 5 ? 'b' : 'g');
+
+      function randomRound() {
+        const r = Math.random();
+        if (r < 0.36) return +(1.0 + Math.random() * 0.49).toFixed(2);
+        if (r < 0.62) return +(1.5 + Math.random() * 0.49).toFixed(2);
+        if (r < 0.87) return +(2.0 + Math.random() * 2.95).toFixed(2);
+        return +(5.0 + Math.random() * 14.0).toFixed(2);
+      }
+
+      function step() {
+        ticks += 1;
+        const mult = randomRound();
+        rounds = [mult, ...rounds].slice(0, 6);
+        const stake = [10, 15, 20, 25][Math.floor(Math.random() * 4)];
+        const delta = mult >= 1.85 ? +(stake * (Math.min(mult, 4.2) - 1)).toFixed(2) : -stake;
+        balance = +(balance + delta).toFixed(2);
+        if (ticks % 4 === 0) minutes = Math.min(59, minutes + 1);
+
+        const pnl = +(balance - startBal).toFixed(2);
+        if (pnl < -230 || pnl > 1100) {
+          balance = startBal;
+        }
+        const curPnL = +(balance - startBal).toFixed(2);
+        const lossUsed = curPnL < 0 ? Math.abs(curPnL) : 0;
+        const profitUsed = curPnL > 0 ? curPnL : 0;
+
+        balEl.textContent = `${fmt(balance)} MZN`;
+        const dSign = delta > 0 ? '+' : '';
+        lastEl.textContent = `Última: ${dSign}${fmt(delta)} MZN`;
+        lastEl.className = `mock-sub ${delta >= 0 ? 'text-pos' : 'text-neg'}`;
+
+        const pSign = curPnL > 0 ? '+' : '';
+        pnlEl.textContent = `${pSign}${fmt(curPnL)} MZN`;
+        pnlEl.className = `mock-val ${curPnL > 0 ? 'text-pos' : curPnL < 0 ? 'text-neg' : ''}`;
+        timeEl.textContent = `Hoje: ${minutes}m (${minutes}/60m)`;
+
+        lossTextEl.textContent = `${Math.round(lossUsed)} / ${lossLimit} MZN`;
+        const pct = Math.min(100, (lossUsed / lossLimit) * 100);
+        lossBarEl.style.width = `${pct}%`;
+        lossBarEl.style.background = lossUsed >= 125 ? 'var(--red)' : lossUsed >= 50 ? 'var(--amber)' : 'var(--green)';
+        profitTextEl.textContent = `${Math.round(profitUsed)} / ${profitTarget} MZN`;
+
+        const avg = rounds.reduce((a, b) => a + b, 0) / rounds.length;
+        avgEl.textContent = `Média ${avg.toFixed(2)}x`;
+        chipsEl.innerHTML = rounds.map((v) => `<span class="chip ${chipCls(v)}">${v.toFixed(2)}x</span>`).join('');
+
+        if (curPnL > 0) {
+          statusEl.textContent = `Está em lucro (+${fmt(curPnL)} MZN) - proteja os ganhos.`;
+          statusEl.style.background = 'rgba(34, 197, 94, 0.14)';
+          statusEl.style.color = 'var(--status-text)';
+          statusEl.style.borderColor = 'rgba(34, 197, 94, 0.35)';
+        } else if (curPnL < 0) {
+          statusEl.textContent = `Está no prejuízo (${fmt(curPnL)} MZN) - mantenha o controlo.`;
+          statusEl.style.background = lossUsed >= 125 ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)';
+          statusEl.style.color = lossUsed >= 125 ? '#fca5a5' : '#fde68a';
+          statusEl.style.borderColor = lossUsed >= 125 ? 'rgba(239, 68, 68, 0.45)' : 'rgba(245, 158, 11, 0.4)';
+        } else {
+          statusEl.textContent = 'Sessão equilibrada (0,00 MZN).';
+          statusEl.style.background = 'var(--surface-2)';
+          statusEl.style.color = 'var(--muted)';
+          statusEl.style.borderColor = 'var(--border)';
+        }
+      }
+
+      setInterval(step, 2800);
     })();
 
     (async function syncLatestRelease() {
