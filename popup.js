@@ -1,0 +1,442 @@
+// popup.js - Popup minimalista e claro do Aviator Risk Manager 2.0
+
+import { getAllState, saveSettings, getStorage, setStorage, onStorageChanged, formatMT } from './services/storageService.js';
+import { computeStatistics } from './services/statisticsService.js';
+import { computeSessionMetrics, evaluateAlerts } from './services/riskManager.js';
+import { startSession, endSession } from './services/sessionService.js';
+import { getConnectionBadgeInfo, formatShortTime } from './components/cards.js';
+import { getMultiplierColor } from './components/charts.js';
+
+const els = {
+  statusDot: document.getElementById('statusDot'),
+  connBadge: document.getElementById('connBadge'),
+  detectedBalance: document.getElementById('detectedBalance'),
+  detectedMeta: document.getElementById('detectedMeta'),
+  sessionPnL: document.getElementById('sessionPnL'),
+  sessionStatus: document.getElementById('sessionStatus'),
+  lossText: document.getElementById('lossText'),
+  lossBar: document.getElementById('lossBar'),
+  profitText: document.getElementById('profitText'),
+  btnEditGoal: document.getElementById('btnEditGoal'),
+  goalEditForm: document.getElementById('goalEditForm'),
+  goalInput: document.getElementById('goalInput'),
+  btnResetGoalAuto: document.getElementById('btnResetGoalAuto'),
+  btnCancelGoal: document.getElementById('btnCancelGoal'),
+  totalPlayedText: document.getElementById('totalPlayedText'),
+  conservativeStakeText: document.getElementById('conservativeStakeText'),
+  cooldownBanner: document.getElementById('cooldownBanner'),
+  cooldownText: document.getElementById('cooldownText'),
+  alertBanner: document.getElementById('alertBanner'),
+  sessionStatusBanner: document.getElementById('sessionStatusBanner'),
+  lastClosedBanner: document.getElementById('lastClosedBanner'),
+  lastClosedText: document.getElementById('lastClosedText'),
+  btnDismissClosed: document.getElementById('btnDismissClosed'),
+  confettiCanvas: document.getElementById('confettiCanvas'),
+  statSummary: document.getElementById('statSummary'),
+  recentChips: document.getElementById('recentChips'),
+  btnToggleSession: document.getElementById('btnToggleSession'),
+  btnCooldown: document.getElementById('btnCooldown'),
+  btnForceScan: document.getElementById('btnForceScan'),
+  btnOpenDashboard: document.getElementById('btnOpenDashboard')
+};
+
+let currentState = null;
+let cooldownTimerId = null;
+let activePauseMinutes = 5;
+let celebratedSessionId = null;
+
+function launchConfetti() {
+  const canvas = els.confettiCanvas;
+  if (!canvas) return;
+  canvas.classList.remove('hidden');
+  canvas.width = window.innerWidth || 320;
+  canvas.height = window.innerHeight || 520;
+  const ctx = canvas.getContext('2d');
+  const colors = ['#22c55e', '#4ade80', '#facc15', '#f59e0b', '#38bdf8', '#f8fafc'];
+  const pieces = Array.from({ length: 55 }, () => ({
+    x: Math.random() * canvas.width,
+    y: -10 - Math.random() * 80,
+    w: 5 + Math.random() * 5,
+    h: 4 + Math.random() * 5,
+    vy: 2.2 + Math.random() * 3.0,
+    vx: -1.4 + Math.random() * 2.8,
+    rot: Math.random() * Math.PI * 2,
+    vrot: -0.12 + Math.random() * 0.24,
+    color: colors[Math.floor(Math.random() * colors.length)]
+  }));
+
+  const start = Date.now();
+  function frame() {
+    const elapsed = Date.now() - start;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of pieces) {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.vrot;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      ctx.restore();
+    }
+    if (elapsed < 2600) {
+      requestAnimationFrame(frame);
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.classList.add('hidden');
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+async function updateCooldownUI() {
+  const res = await getStorage(['arm_cooldown_until']);
+  const until = Number(res.arm_cooldown_until || 0);
+  const remainingMs = until - Date.now();
+
+  if (remainingMs > 0) {
+    const totalSec = Math.ceil(remainingMs / 1000);
+    const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const ss = String(totalSec % 60).padStart(2, '0');
+    els.cooldownText.textContent = `Pausa anti-impulso: ${mm}:${ss}`;
+    els.cooldownBanner.classList.remove('hidden');
+    els.btnCooldown.disabled = true;
+    if (!cooldownTimerId) {
+      cooldownTimerId = setInterval(updateCooldownUI, 1000);
+    }
+  } else {
+    els.cooldownBanner.classList.add('hidden');
+    els.btnCooldown.disabled = false;
+    if (cooldownTimerId) {
+      clearInterval(cooldownTimerId);
+      cooldownTimerId = null;
+    }
+  }
+}
+
+async function render() {
+  const state = await getAllState();
+  currentState = state;
+  const { settings, connection, detectedBalance, balanceHistory, rounds, activeSession, liveStakes } = state;
+
+  // Estado de ligação
+  const badge = getConnectionBadgeInfo(connection);
+  const shortLabels = {
+    connected: 'Ligado',
+    waiting: 'A aguardar',
+    no_data: 'Sem dados',
+    error: 'Erro'
+  };
+  els.connBadge.textContent = shortLabels[connection?.status] || badge.label;
+  els.connBadge.className = `badge ${badge.className}`;
+  els.connBadge.title = connection?.message || '';
+  els.statusDot.className = `dot ${connection?.status === 'connected' ? 'connected' : connection?.status === 'error' ? 'error' : ''}`;
+
+  // Saldo real detectado + última variação automática
+  if (detectedBalance && typeof detectedBalance.value === 'number') {
+    const cur = detectedBalance.currency || 'MZN';
+    els.detectedBalance.textContent = formatMT(detectedBalance.value, cur);
+    if (typeof detectedBalance.previousValue === 'number' && detectedBalance.previousValue !== detectedBalance.value) {
+      const diff = Math.round((detectedBalance.value - detectedBalance.previousValue) * 100) / 100;
+      const dSign = diff > 0 ? '+' : '';
+      els.detectedMeta.textContent = `Última: ${dSign}${formatMT(diff, cur)}`;
+      els.detectedMeta.className = `sub ${diff > 0 ? 'text-pos' : diff < 0 ? 'text-neg' : ''}`;
+    } else {
+      els.detectedMeta.textContent = `Actualizado ${formatShortTime(detectedBalance.updatedAt)}`;
+      els.detectedMeta.className = 'sub';
+    }
+  } else {
+    els.detectedBalance.textContent = '-';
+    els.detectedMeta.textContent = connection?.message || detectedBalance?.error || 'Sem leitura';
+    els.detectedMeta.className = 'sub';
+  }
+
+  // Sessão (L/P) - usa apostas manuais se existirem, ou variação automática do Saldo Real
+  const metrics = computeSessionMetrics(activeSession, settings);
+  const hasLiveDelta = Boolean(
+    activeSession?.active &&
+    typeof activeSession.detectedBalanceStart === 'number' &&
+    typeof detectedBalance?.value === 'number'
+  );
+  const liveDelta = hasLiveDelta
+    ? Math.round((detectedBalance.value - activeSession.detectedBalanceStart) * 100) / 100
+    : 0;
+  const usingLiveDelta = metrics.betCount === 0 && hasLiveDelta;
+  const displayPnL = usingLiveDelta ? liveDelta : metrics.netPnL;
+  const displayLoss = usingLiveDelta
+    ? (liveDelta < 0 ? Math.abs(liveDelta) : 0)
+    : metrics.accumulatedLoss;
+  const displayCurrency = usingLiveDelta ? (detectedBalance?.currency || 'MZN') : 'MT';
+
+  const sign = displayPnL > 0 ? '+' : '';
+  els.sessionPnL.textContent = `${sign}${formatMT(displayPnL, displayCurrency)}`;
+  els.sessionPnL.className = `val-main ${displayPnL > 0 ? 'text-pos' : displayPnL < 0 ? 'text-neg' : ''}`;
+
+  if (activeSession?.active) {
+    const locked = activeSession.locked || displayLoss >= settings.sessionLossLimit;
+    const maxMin = Number(settings.maxSessionMinutes || 60);
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const pastTodayMin = (state.sessions || [])
+      .filter((s) => (s.startedAt || '').slice(0, 10) === todayStr)
+      .reduce((acc, s) => acc + (Number(s.summary?.durationMinutes) || 0), 0);
+    const dailyTotalMin = pastTodayMin + metrics.elapsedMinutes;
+    const fmtDur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m` : `${m}m`);
+    els.sessionStatus.textContent = locked
+      ? 'Limite atingido'
+      : `Hoje: ${fmtDur(dailyTotalMin)} (${metrics.elapsedMinutes}/${maxMin}m)`;
+    els.sessionStatus.className = `sub ${locked ? 'text-neg' : dailyTotalMin >= 120 ? 'text-neg' : 'text-pos'}`;
+    els.btnToggleSession.textContent = 'Terminar';
+    els.btnToggleSession.className = 'btn btn-danger';
+  } else {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const pastTodayMin = (state.sessions || [])
+      .filter((s) => (s.startedAt || '').slice(0, 10) === todayStr)
+      .reduce((acc, s) => acc + (Number(s.summary?.durationMinutes) || 0), 0);
+    const fmtDur = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m` : `${m}m`);
+    els.sessionStatus.textContent = pastTodayMin > 0 ? `Inactiva • Hoje: ${fmtDur(pastTodayMin)}` : 'Inactiva';
+    els.sessionStatus.className = 'sub';
+    els.btnToggleSession.textContent = 'Iniciar';
+    els.btnToggleSession.className = 'btn btn-secondary';
+  }
+
+  // Barra limite de perda + Meta (Stop-Win) com moeda consistente
+  const ratio = Math.min(100, (displayLoss / Math.max(1, settings.sessionLossLimit)) * 100);
+  els.lossText.textContent = `${displayLoss.toFixed(0)} / ${settings.sessionLossLimit} ${displayCurrency}`;
+  els.lossBar.style.width = `${ratio}%`;
+  els.lossBar.className = 'bar-fill';
+  if (displayLoss >= settings.sessionLossLimit) {
+    els.lossBar.classList.add('critical');
+  } else if (displayLoss >= settings.warningLossThreshold) {
+    els.lossBar.classList.add('warning');
+  }
+
+  const profitTarget = Number(settings.sessionProfitTarget ?? 100);
+  const currentProfit = displayPnL > 0 ? displayPnL : 0;
+  els.profitText.textContent = `${currentProfit.toFixed(0)} / ${profitTarget} ${displayCurrency}`;
+  els.profitText.className = `mono ${currentProfit >= profitTarget ? 'text-pos' : currentProfit > 0 ? 'text-pos' : ''}`;
+
+  const totalPlayed = metrics.betCount > 0
+    ? metrics.totalStaked
+    : (Number(activeSession?.liveTotalPlayed) || 0);
+  els.totalPlayedText.textContent = formatMT(totalPlayed, displayCurrency);
+
+  // Referência conservadora baseada apenas no saldo real (0,5% e 1% da banca)
+  const stakeBase = (typeof detectedBalance?.value === 'number' && detectedBalance.value > 0)
+    ? detectedBalance.value
+    : null;
+  if (stakeBase !== null) {
+    const ultra = Math.round(stakeBase * 0.005 * 100) / 100;
+    const cons = Math.round(stakeBase * 0.01 * 100) / 100;
+    els.conservativeStakeText.textContent = `${ultra.toFixed(2)} – ${cons.toFixed(2)} ${displayCurrency}`;
+  } else {
+    els.conservativeStakeText.textContent = '-';
+  }
+
+  // Alerta (só aparece quando há um alerta real)
+  const effectiveMetrics = usingLiveDelta
+    ? { ...metrics, netPnL: displayPnL, accumulatedLoss: displayLoss }
+    : metrics;
+  const { alerts } = evaluateAlerts({
+    session: activeSession,
+    metrics: effectiveMetrics,
+    settings,
+    detectedBalance,
+    balanceHistory,
+    liveStakes
+  });
+
+  // Alertas de tempo diário acumulado (prevenção de jogo excessivo)
+  if (activeSession?.active) {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const pastTodayMin = (state.sessions || [])
+      .filter((s) => (s.startedAt || '').slice(0, 10) === todayStr)
+      .reduce((acc, s) => acc + (Number(s.summary?.durationMinutes) || 0), 0);
+    const dailyTotalMin = pastTodayMin + metrics.elapsedMinutes;
+    if (dailyTotalMin >= 180) {
+      alerts.push({
+        id: 'daily_time_3h',
+        severity: 'critical',
+        suggestedPauseMinutes: 60,
+        title: `Já jogou ${Math.floor(dailyTotalMin / 60)}h hoje - encerre por hoje`,
+        message: 'Tempo diário elevado. Descansar é essencial para o seu bem-estar e banca.'
+      });
+    } else if (dailyTotalMin >= 120) {
+      alerts.push({
+        id: 'daily_time_2h',
+        severity: 'critical',
+        suggestedPauseMinutes: 60,
+        title: 'Já jogou 2h hoje - faça uma pausa de 1 hora',
+        message: 'Descanse um pouco antes de voltar a decidir sobre a sua banca.'
+      });
+    } else if (dailyTotalMin >= 60) {
+      alerts.push({
+        id: 'daily_time_1h',
+        severity: 'warning',
+        suggestedPauseMinutes: 15,
+        title: 'Já jogou 1h hoje - pause 15 minutos',
+        message: 'Uma pequena pausa ajuda a manter a calma e evitar decisões por impulso.'
+      });
+    }
+  }
+  if (alerts.length > 0) {
+    const top = alerts.find((a) => a.severity === 'critical') || alerts[0];
+    els.alertBanner.textContent = top.title;
+    const sevClass = top.severity === 'critical' ? 'critical' : top.severity === 'success' ? 'success' : 'warning';
+    els.alertBanner.className = `alert ${sevClass}`;
+    activePauseMinutes = Number(top.suggestedPauseMinutes) || 5;
+    els.btnCooldown.textContent = activePauseMinutes >= 60
+      ? `Parar ${Math.round(activePauseMinutes / 60)}h`
+      : `Pausa ${activePauseMinutes}m`;
+  } else {
+    els.alertBanner.className = 'alert hidden';
+    activePauseMinutes = 5;
+    els.btnCooldown.textContent = 'Pausa 5m';
+  }
+
+  // Mensagem clara em baixo: a ganhar / no prejuízo / equilibrado
+  if (!activeSession?.active) {
+    els.sessionStatusBanner.textContent = 'Inicie uma sessão para acompanhar ganhos e perdas.';
+    els.sessionStatusBanner.className = 'status-msg neutral';
+  } else if (displayLoss >= settings.sessionLossLimit) {
+    els.sessionStatusBanner.textContent = `Limite atingido (${formatMT(displayPnL, displayCurrency)}) - pare a sessão.`;
+    els.sessionStatusBanner.className = 'status-msg loss-high';
+  } else if (displayLoss >= settings.warningLossThreshold) {
+    els.sessionStatusBanner.textContent = `Atenção: no prejuízo (${formatMT(displayPnL, displayCurrency)}) - perto do limite.`;
+    els.sessionStatusBanner.className = 'status-msg loss-high';
+  } else if (displayPnL < 0) {
+    els.sessionStatusBanner.textContent = `Está no prejuízo (${formatMT(displayPnL, displayCurrency)}) - mantenha o controlo.`;
+    els.sessionStatusBanner.className = 'status-msg loss';
+  } else if (displayPnL >= profitTarget) {
+    els.sessionStatusBanner.textContent = `Parabéns! Meta atingida (+${formatMT(displayPnL, displayCurrency)})! Saia agora para proteger o lucro.`;
+    els.sessionStatusBanner.className = 'status-msg profit';
+    if (activeSession?.id && celebratedSessionId !== activeSession.id) {
+      celebratedSessionId = activeSession.id;
+      launchConfetti();
+    }
+  } else if (displayPnL > 0) {
+    els.sessionStatusBanner.textContent = `Está em lucro (+${formatMT(displayPnL, displayCurrency)}) - proteja os ganhos.`;
+    els.sessionStatusBanner.className = 'status-msg profit';
+  } else {
+    els.sessionStatusBanner.textContent = `Sessão equilibrada (${formatMT(0, displayCurrency)}).`;
+    els.sessionStatusBanner.className = 'status-msg neutral';
+  }
+
+  updateCooldownUI();
+
+  // Últimas 8 rondas + média
+  const stats = computeStatistics(rounds, settings.analysisWindow);
+  els.statSummary.textContent = stats.total ? `Média ${stats.average.toFixed(2)}x` : 'Média -';
+
+  els.recentChips.innerHTML = '';
+  const recent = (rounds || []).slice(-8).reverse();
+  if (recent.length === 0) {
+    const empty = document.createElement('span');
+    empty.className = 'muted';
+    empty.textContent = 'Sem rondas';
+    els.recentChips.appendChild(empty);
+  } else {
+    for (const r of recent) {
+      const chip = document.createElement('span');
+      chip.className = 'mult-chip';
+      const color = getMultiplierColor(r.value);
+      chip.style.borderColor = color;
+      chip.style.color = color;
+      chip.textContent = `${r.value.toFixed(2)}x`;
+      els.recentChips.appendChild(chip);
+    }
+  }
+}
+
+els.btnEditGoal.addEventListener('click', () => {
+  els.goalInput.value = currentState?.settings?.sessionProfitTarget ?? 100;
+  els.goalEditForm.classList.remove('hidden');
+  els.goalInput.focus();
+  els.goalInput.select();
+});
+
+els.btnCancelGoal.addEventListener('click', () => {
+  els.goalEditForm.classList.add('hidden');
+});
+
+els.btnResetGoalAuto.addEventListener('click', async () => {
+  const bal = currentState?.activeSession?.active && typeof currentState.activeSession.detectedBalanceStart === 'number'
+    ? currentState.activeSession.detectedBalanceStart
+    : currentState?.detectedBalance?.value;
+  const target = typeof bal === 'number' && bal > 0 ? Math.max(1, Math.round(bal * 0.5)) : 100;
+  await saveSettings({ sessionProfitTarget: target, autoProfitTarget: true });
+  els.goalEditForm.classList.add('hidden');
+  await render();
+});
+
+els.goalEditForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const val = Number(els.goalInput.value);
+  if (!Number.isFinite(val) || val < 1) return;
+  await saveSettings({ sessionProfitTarget: val, autoProfitTarget: false });
+  els.goalEditForm.classList.add('hidden');
+  await render();
+});
+
+els.btnCooldown.addEventListener('click', async () => {
+  const until = Date.now() + activePauseMinutes * 60 * 1000;
+  await setStorage({ arm_cooldown_until: until });
+  await updateCooldownUI();
+});
+
+els.btnOpenDashboard.addEventListener('click', () => {
+  chrome.runtime.sendMessage({ type: 'ARM_OPEN_DASHBOARD' });
+});
+
+els.btnDismissClosed.addEventListener('click', () => {
+  els.lastClosedBanner.classList.add('hidden');
+});
+
+els.btnToggleSession.addEventListener('click', async () => {
+  try {
+    if (currentState?.activeSession?.active) {
+      const archived = await endSession();
+      const sum = archived?.summary || {};
+      const pnl = Number(sum.netPnL ?? 0);
+      const cur = currentState?.detectedBalance?.currency || 'MZN';
+      if (pnl > 0) {
+        els.lastClosedText.textContent = `Parabéns! Saiu com +${formatMT(pnl, cur)} de lucro.`;
+        els.lastClosedBanner.className = 'summary-toast profit';
+        launchConfetti();
+      } else if (pnl < 0) {
+        els.lastClosedText.textContent = `Sessão encerrada com ${formatMT(pnl, cur)}.`;
+        els.lastClosedBanner.className = 'summary-toast loss';
+      } else {
+        els.lastClosedText.textContent = `Sessão encerrada equilibrada (${formatMT(0, cur)}).`;
+        els.lastClosedBanner.className = 'summary-toast';
+      }
+    } else {
+      els.lastClosedBanner.classList.add('hidden');
+      celebratedSessionId = null;
+      await startSession();
+    }
+    await render();
+  } catch (err) {
+    alert(err.message);
+  }
+});
+
+els.btnForceScan.addEventListener('click', async () => {
+  // No refresh, recalcular automaticamente 50% (Meta) e 10% (Limite de Perda) a partir da banca actual
+  await saveSettings({ autoProfitTarget: true, autoLossLimit: true });
+  chrome.storage.local.remove(['arm_detected_balance'], () => {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (tabs && tabs.length > 0) {
+        chrome.tabs.sendMessage(tabs[0].id, { type: 'ARM_FORCE_SCAN' }, () => {
+          void chrome.runtime.lastError;
+          setTimeout(render, 450);
+        });
+      } else {
+        render();
+      }
+    });
+  });
+});
+
+onStorageChanged(() => render());
+render();

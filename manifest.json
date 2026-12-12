@@ -1,0 +1,62 @@
+{
+  "manifest_version": 3,
+  "name": "Aviator Risk Manager",
+  "version": "2.14.0",
+  "description": "Painel lateral fixo com gestão de banca, leitura automática de saldo/histórico, estatísticas descritivas e alertas de risco para Aviator na PremierBet Moçambique.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "https://premierbet.co.mz/*",
+    "https://www.premierbet.co.mz/*",
+    "https://*.aviator.studio/*"
+  ],
+  "action": {
+    "default_title": "Abrir Aviator Risk Manager (Painel Lateral)",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://premierbet.co.mz/*",
+        "https://www.premierbet.co.mz/*"
+      ],
+      "js": [
+        "content/balanceDetector.js",
+        "content/historyDetector.js",
+        "content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://*.aviator.studio/*"
+      ],
+      "js": [
+        "content/balanceDetector.js",
+        "content/historyDetector.js",
+        "content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ]
+}

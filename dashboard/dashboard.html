@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviator Risk Manager - Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-dot"></span>
+        <div>
+          <h1>Aviator Risk Manager</h1>
+          <span class="brand-sub">v2.14.0 • PremierBet MZ</span>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="overview">Visão Geral</button>
+        <button class="nav-item" data-tab="analytics">Estatísticas &amp; Rondas</button>
+        <button class="nav-item" data-tab="sessions">Sessões &amp; Banca</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="connCard" class="conn-card">
+          <span id="connBadge" class="status-badge badge-waiting">A aguardar dados</span>
+          <p id="connMessage" class="conn-msg">A aguardar ligação a uma aba PremierBet.</p>
+          <button id="btnForceScan" class="btn btn-ghost btn-sm full-width">↻ Actualizar leitura</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- Topbar -->
+      <header class="topbar">
+        <div>
+          <h2 id="pageTitle">Visão Geral</h2>
+          <p class="subtitle">Controlo de banca, monitorização assistida e protecção contra perdas excessivas.</p>
+        </div>
+        <div class="topbar-actions">
+          <span id="dailyPnLBadge" class="pill-metric">Hoje: 0,00 MT</span>
+          <button id="btnStartSession" class="btn btn-primary">Iniciar Sessão</button>
+          <button id="btnEndSession" class="btn btn-danger hidden">Terminar Sessão</button>
+        </div>
+      </header>
+
+      <!-- Banner de Limitações Técnicas (iframe protegido / login / canvas) -->
+      <div id="limitationsBanner" class="banner-info hidden"></div>
+
+      <!-- Banner de Alertas Críticos / Activos -->
+      <section id="globalAlerts" class="alerts-grid"></section>
+
+      <!-- TAB 1: VISÃO GERAL -->
+      <section id="tab-overview" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="label">Saldo Detectado (PremierBet)</div>
+            <div id="ovDetectedBalance" class="kpi-value">-</div>
+            <div id="ovDetectedMeta" class="kpi-meta">Sem leitura disponível</div>
+            <div class="inline-actions">
+              <button id="btnConfirmBalance" class="btn btn-ghost btn-xs">Confirmar</button>
+              <button id="btnEditBalance" class="btn btn-ghost btn-xs">Corrigir manual</button>
+            </div>
+          </div>
+
+          <div class="card kpi-card">
+            <div class="label">Saldo da Sessão</div>
+            <div id="ovCalculatedBalance" class="kpi-value">-</div>
+            <div id="ovPnL" class="kpi-meta">L/P: -</div>
+            <div class="kpi-meta-dim">Inicial: <strong id="ovInitialBalance">-</strong></div>
+          </div>
+
+          <div class="card kpi-card">
+            <div class="label">Limite de Perda da Sessão</div>
+            <div id="ovLossUsed" class="kpi-value">0,00 MT</div>
+            <div class="progress-track mt-6">
+              <div id="ovLossBar" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <div id="ovLossLimitText" class="kpi-meta-dim">Limite: 100,00 MT • Aviso: 50,00 MT</div>
+          </div>
+
+          <div class="card kpi-card">
+            <div class="label">Estado da Sessão</div>
+            <div id="ovSessionState" class="kpi-value">Inactiva</div>
+            <div id="ovSessionMeta" class="kpi-meta">0 apostas • 0 min</div>
+            <div id="ovStreakMeta" class="kpi-meta-dim">Perdas seguidas: 0</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Registo de Aposta -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Registo de Aposta (Sessão)</h3>
+              <span id="betParamsHint" class="meta-text">10 – 25 MT • 1 aposta/ronda</span>
+            </div>
+
+            <form id="betForm" class="form-stack">
+              <div class="form-row">
+                <div class="field">
+                  <label for="betStake">Valor da Aposta (MT)</label>
+                  <input id="betStake" type="number" step="0.01" min="1" value="10" required />
+                </div>
+                <div class="field">
+                  <label for="betResult">Resultado</label>
+                  <select id="betResult">
+                    <option value="win">Vitória (Cashout)</option>
+                    <option value="loss">Perda</option>
+                  </select>
+                </div>
+                <div class="field" id="betMultiplierWrap">
+                  <label for="betMultiplier">Cashout (x)</label>
+                  <input id="betMultiplier" type="number" step="0.01" min="1.01" value="2.00" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="betNote">Nota (opcional)</label>
+                <input id="betNote" type="text" placeholder="Ex.: Cashout disciplinado" maxlength="100" />
+              </div>
+              <div class="form-actions">
+                <button id="btnRegisterBet" type="submit" class="btn btn-primary">Registar Aposta</button>
+                <button id="btnUndoBet" type="button" class="btn btn-ghost">Anular Última</button>
+              </div>
+              <p id="betFeedback" class="feedback-text"></p>
+            </form>
+
+            <div class="sub-metrics">
+              <div><span>Total Apostado</span><strong id="ovTotalStaked">0,00 MT</strong></div>
+              <div><span>Total Ganhos</span><strong id="ovTotalWins" class="text-pos">0,00 MT</strong></div>
+              <div><span>Total Perdas</span><strong id="ovTotalLosses" class="text-neg">0,00 MT</strong></div>
+            </div>
+          </div>
+
+          <!-- Curva de Evolução da Banca -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Evolução da Banca na Sessão</h3>
+              <span class="meta-text">Saldo calculado por aposta</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="equityChart" height="220"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Apostas Registadas na Sessão Actual</h3>
+            <span id="currentBetsCount" class="meta-text">0 registos</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Hora</th>
+                  <th>Aposta</th>
+                  <th>Resultado</th>
+                  <th>Cashout</th>
+                  <th>Lucro/Prejuízo</th>
+                  <th>Nota</th>
+                </tr>
+              </thead>
+              <tbody id="currentBetsBody">
+                <tr><td colspan="6" class="empty-cell">Inicie uma sessão e registe apostas para acompanhar aqui.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: ESTATÍSTICAS & RONDAS -->
+      <section id="tab-analytics" class="tab-panel">
+        <div class="disclaimer-bar">
+          <strong>Nota importante:</strong> As estatísticas abaixo representam exclusivamente <strong>resultados anteriores</strong>. Cada ronda do Aviator é independente e não deve ser interpretada como previsão da próxima ronda.
+        </div>
+
+        <div class="toolbar-row">
+          <div class="segmented" id="windowSelector">
+            <button data-window="20" class="seg-btn">20 rondas</button>
+            <button data-window="50" class="seg-btn active">50 rondas</button>
+            <button data-window="100" class="seg-btn">100 rondas</button>
+          </div>
+          <div class="toolbar-actions">
+            <span id="roundsDataQuality" class="meta-text">0 confirmados • 0 detectados</span>
+            <button id="btnExportRoundsCsv" class="btn btn-secondary btn-sm">Exportar Rondas CSV</button>
+            <button id="btnClearRounds" class="btn btn-ghost btn-sm">Limpar Histórico</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="label">Rondas Analisadas</div>
+            <div id="stTotal" class="kpi-value">0</div>
+            <div id="stStored" class="kpi-meta-dim">Total guardado: 0</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="label">Média dos Multiplicadores</div>
+            <div id="stAvg" class="kpi-value">-</div>
+            <div id="stMedian" class="kpi-meta-dim">Mediana: -</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="label">Maior Multiplicador</div>
+            <div id="stMax" class="kpi-value text-pos">-</div>
+            <div class="kpi-meta-dim">Na janela seleccionada</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="label">Menor Multiplicador</div>
+            <div id="stMin" class="kpi-value text-neg">-</div>
+            <div class="kpi-meta-dim">Na janela seleccionada</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3>Distribuição Percentual por Faixa</h3>
+              <span class="meta-text">&lt;1.50x • 1.50–2x • 2–5x • ≥5x</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="distributionChart" height="230"></canvas>
+            </div>
+            <div class="bucket-summary">
+              <div><span class="dot dot-red"></span>&lt; 1.50x: <strong id="bLow">0 (0%)</strong></div>
+              <div><span class="dot dot-amber"></span>1.50–2.00x: <strong id="bMidLow">0 (0%)</strong></div>
+              <div><span class="dot dot-blue"></span>2.00–5.00x: <strong id="bMidHigh">0 (0%)</strong></div>
+              <div><span class="dot dot-green"></span>≥ 5.00x: <strong id="bHigh">0 (0%)</strong></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Linha Temporal dos Multiplicadores</h3>
+              <span class="meta-text">Histórico recente</span>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="timelineChart" height="260"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Inserção Manual Assistida de Rondas</h3>
+            <span class="meta-text">Útil quando o jogo está num iframe protegido (cross-origin)</span>
+          </div>
+          <form id="manualRoundForm" class="inline-form">
+            <input id="manualRoundInput" type="text" placeholder="Ex.: 1.07x ou vários separados por espaço: 1.07 2.55 3.19 18.03" required />
+            <button type="submit" class="btn btn-primary">Adicionar &amp; Confirmar</button>
+          </form>
+          <p id="manualRoundFeedback" class="feedback-text"></p>
+          <div id="analyticsChips" class="chips-row mt-10"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Registo Detalhado de Rondas</h3>
+            <span class="meta-text">Dados detectados vs confirmados</span>
+          </div>
+          <div class="table-wrap max-h-360">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data/Hora</th>
+                  <th>Multiplicador</th>
+                  <th>Origem</th>
+                  <th>Estado</th>
+                  <th>Contexto</th>
+                  <th>Acções</th>
+                </tr>
+              </thead>
+              <tbody id="roundsTableBody">
+                <tr><td colspan="6" class="empty-cell">Nenhuma ronda registada ainda.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SESSÕES & BANCA -->
+      <section id="tab-sessions" class="tab-panel">
+        <div class="grid-2">
+          <!-- Configuração de Banca e Alertas -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Parâmetros de Gestão da Banca</h3>
+              <span class="meta-text">Configuração inicial personalizável</span>
+            </div>
+            <form id="settingsForm" class="form-stack">
+              <div class="form-row">
+                <div class="field">
+                  <label for="cfgInitialBankroll">Saldo Inicial (MT)</label>
+                  <input id="cfgInitialBankroll" type="number" step="1" min="1" required />
+                </div>
+                <div class="field">
+                  <label for="cfgMinBet">Aposta Mínima (MT)</label>
+                  <input id="cfgMinBet" type="number" step="1" min="1" required />
+                </div>
+                <div class="field">
+                  <label for="cfgMaxBet">Aposta Máxima (MT)</label>
+                  <input id="cfgMaxBet" type="number" step="1" min="1" required />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="cfgWarningLoss">Aviso de Perda (MT)</label>
+                  <input id="cfgWarningLoss" type="number" step="1" min="1" required />
+                </div>
+                <div class="field">
+                  <label for="cfgLossLimit">Limite de Perda (MT)</label>
+                  <input id="cfgLossLimit" type="number" step="1" min="1" required />
+                </div>
+                <div class="field">
+                  <label for="cfgProfitTarget">Meta de Lucro / Stop-Win (MT)</label>
+                  <input id="cfgProfitTarget" type="number" step="1" min="1" required />
+                </div>
+                <div class="field">
+                  <label for="cfgMaxBetsRound">Apostas / Ronda</label>
+                  <select id="cfgMaxBetsRound">
+                    <option value="1">1 aposta</option>
+                    <option value="2">2 apostas</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="field">
+                  <label for="cfgConsecLoss">Alerta Perdas Seguidas</label>
+                  <input id="cfgConsecLoss" type="number" step="1" min="2" max="20" required />
+                </div>
+                <div class="field">
+                  <label for="cfgMaxMinutes">Tempo Máx. Sessão (min)</label>
+                  <input id="cfgMaxMinutes" type="number" step="5" min="5" max="600" required />
+                </div>
+                <div class="field">
+                  <label for="cfgDropPct">Alerta Queda Saldo (%)</label>
+                  <input id="cfgDropPct" type="number" step="1" min="1" max="100" required />
+                </div>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Guardar Configuração</button>
+                <span id="settingsFeedback" class="feedback-text"></span>
+              </div>
+            </form>
+          </div>
+
+          <!-- Resumo de Desempenho -->
+          <div class="card">
+            <div class="card-header">
+              <h3>Resumo Comparativo de Sessões</h3>
+              <button id="btnExportSessionsCsv" class="btn btn-secondary btn-sm">Exportar CSV</button>
+            </div>
+            <div class="kpi-grid cols-2">
+              <div class="mini-panel">
+                <div class="label">Total de Sessões</div>
+                <div id="sumTotalSessions" class="mini-val">0</div>
+              </div>
+              <div class="mini-panel">
+                <div class="label">Lucro / Prejuízo Diário</div>
+                <div id="sumDailyPnL" class="mini-val">0,00 MT</div>
+              </div>
+              <div class="mini-panel">
+                <div class="label">L/P Acumulado (Histórico)</div>
+                <div id="sumTotalPnL" class="mini-val">0,00 MT</div>
+              </div>
+              <div class="mini-panel">
+                <div class="label">Sessões Positivas</div>
+                <div id="sumWinRate" class="mini-val">0%</div>
+              </div>
+            </div>
+            <p class="muted-text mt-10">
+              Todos os dados são guardados localmente no browser através da <code>chrome.storage.local</code>. Não são enviados para servidores externos.
+            </p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Relatório Diário (Agrupado por Dia)</h3>
+            <div class="toolbar-actions">
+              <div class="segmented" id="dailyFilterSelector">
+                <button type="button" data-range="today" class="seg-btn">Hoje</button>
+                <button type="button" data-range="7d" class="seg-btn active">7 dias</button>
+                <button type="button" data-range="all" class="seg-btn">Todos</button>
+              </div>
+              <button id="btnExportDailyCsv" class="btn btn-secondary btn-sm">Exportar Diário CSV</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Data</th>
+                  <th>Sessões</th>
+                  <th>Tempo Total</th>
+                  <th>Total Jogado</th>
+                  <th>L/P do Dia</th>
+                  <th>V / D</th>
+                  <th>Máx. Perdas Seguidas</th>
+                </tr>
+              </thead>
+              <tbody id="dailyReportBody">
+                <tr><td colspan="7" class="empty-cell">Sem dados diários ainda.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Histórico de Sessões Guardadas</h3>
+            <span id="sessionsCount" class="meta-text">0 sessões</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Início</th>
+                  <th>Duração</th>
+                  <th>Banca Inicial</th>
+                  <th>Banca Final</th>
+                  <th>L/P (MT)</th>
+                  <th>Variação</th>
+                  <th>Apostas (V/D)</th>
+                  <th>Saldo PremierBet</th>
+                </tr>
+              </thead>
+              <tbody id="sessionsTableBody">
+                <tr><td colspan="8" class="empty-cell">Nenhuma sessão concluída ainda.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal simples para correcção manual de saldo -->
+  <div id="balanceModal" class="modal hidden">
+    <div class="modal-card">
+      <h3>Confirmar ou Corrigir Saldo PremierBet</h3>
+      <p class="muted-text">Utilize este campo apenas se a leitura automática não corresponder ao saldo real visível na conta.</p>
+      <div class="field mt-10">
+        <label for="manualBalanceInput">Saldo real da conta (MT)</label>
+        <input id="manualBalanceInput" type="text" placeholder="Ex.: 1250.50" />
+      </div>
+      <div id="candidateList" class="candidates-list"></div>
+      <div class="form-actions mt-10">
+        <button id="btnSaveManualBalance" class="btn btn-primary">Guardar e Confirmar</button>
+        <button id="btnCloseBalanceModal" class="btn btn-ghost">Cancelar</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>

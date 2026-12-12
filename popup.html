@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aviator Risk Manager</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <canvas id="confettiCanvas" class="confetti-canvas hidden"></canvas>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span id="statusDot" class="dot"></span>
+        <span class="title">Aviator Risk Manager <small id="extVersion" class="muted">v2.14.0</small></span>
+      </div>
+      <span id="connBadge" class="badge badge-waiting">A aguardar</span>
+    </header>
+
+    <section class="balances">
+      <div class="bal-box">
+        <span class="label">Saldo Real</span>
+        <div id="detectedBalance" class="val-main">-</div>
+        <span id="detectedMeta" class="sub">Sem leitura</span>
+      </div>
+      <div class="bal-divider"></div>
+      <div class="bal-box align-right">
+        <span class="label">Sessão (L/P)</span>
+        <div id="sessionPnL" class="val-main">0,00 MT</div>
+        <span id="sessionStatus" class="sub">Inactiva</span>
+      </div>
+    </section>
+
+    <section class="card compact">
+      <div class="row-between">
+        <span class="label">Limite de Perda</span>
+        <span id="lossText" class="mono">0 / 100 MZN</span>
+      </div>
+      <div class="bar-track">
+        <div id="lossBar" class="bar-fill" style="width: 0%"></div>
+      </div>
+      <div class="row-between meta-row">
+        <span class="label">Meta (Stop-Win)</span>
+        <button id="btnEditGoal" class="inline-edit-trigger" title="Alterar meta manualmente">
+          <span id="profitText" class="mono">0 / 100 MZN</span> ✎
+        </button>
+      </div>
+      <form id="goalEditForm" class="goal-edit-row hidden">
+        <input id="goalInput" type="number" min="1" step="1" placeholder="Nova meta" required />
+        <button type="submit" class="btn-mini">OK</button>
+        <button id="btnResetGoalAuto" type="button" class="btn-mini ghost" title="Voltar ao padrão (50% da banca)">50%</button>
+        <button id="btnCancelGoal" type="button" class="btn-mini ghost">✕</button>
+      </form>
+      <div class="row-between meta-row">
+        <span class="label">Total Jogado</span>
+        <span id="totalPlayedText" class="mono muted">0,00 MZN</span>
+      </div>
+      <div class="row-between meta-row">
+        <span class="label">Aposta (0,5%–1%)</span>
+        <span id="conservativeStakeText" class="mono muted">-</span>
+      </div>
+    </section>
+
+    <div id="cooldownBanner" class="cooldown hidden">
+      <span id="cooldownText">Pausa: 05:00</span>
+    </div>
+
+    <div id="alertBanner" class="alert hidden"></div>
+
+    <section class="card compact">
+      <div class="row-between">
+        <span class="label">Últimas Rondas</span>
+        <span id="statSummary" class="mono muted">Média -</span>
+      </div>
+      <div id="recentChips" class="chips">
+        <span class="muted">Sem rondas</span>
+      </div>
+    </section>
+
+    <div id="sessionStatusBanner" class="status-msg neutral hidden"></div>
+
+    <div id="lastClosedBanner" class="summary-toast hidden">
+      <div id="lastClosedText"></div>
+      <button id="btnDismissClosed" class="btn-link">OK</button>
+    </div>
+
+    <footer class="actions">
+      <button id="btnToggleSession" class="btn btn-secondary">Iniciar</button>
+      <button id="btnCooldown" class="btn btn-ghost" title="Pausa anti-impulso de 5 minutos">Pausa 5m</button>
+      <button id="btnForceScan" class="btn btn-ghost" title="Actualizar leitura">↻</button>
+      <button id="btnOpenDashboard" class="btn btn-primary">Dashboard</button>
+    </footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
