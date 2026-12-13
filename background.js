@@ -44,6 +44,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         autoPauseLossMinutes: 30,
         autoPauseTargetMinutes: 15,
         dailyLossLimit: 0,
+        dailyProfitTarget: 0,
         soundEnabled: true
       }
     });

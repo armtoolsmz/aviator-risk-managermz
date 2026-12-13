@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   autoPauseLossMinutes: 30,
   autoPauseTargetMinutes: 15,
   dailyLossLimit: 0,
+  dailyProfitTarget: 0,
   soundEnabled: true
 };
 
@@ -89,6 +90,9 @@ export async function saveSettings(partial) {
     dailyLossLimit: partial.dailyLossLimit !== undefined
       ? Math.max(0, Math.min(10000000, Number(partial.dailyLossLimit) || 0))
       : Number(current.dailyLossLimit ?? 0),
+    dailyProfitTarget: partial.dailyProfitTarget !== undefined
+      ? Math.max(0, Math.min(10000000, Number(partial.dailyProfitTarget) || 0))
+      : Number(current.dailyProfitTarget ?? 0),
     soundEnabled: typeof partial.soundEnabled === 'boolean'
       ? partial.soundEnabled
       : Boolean(current.soundEnabled ?? true)
@@ -307,4 +311,57 @@ export function round2(n) {
 export function formatMT(value, currency = 'MT') {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '-';
   return `${value.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+}
+
+export async function exportFullBackup() {
+  const data = await getStorage([
+    STORAGE_KEYS.SETTINGS,
+    STORAGE_KEYS.SESSIONS,
+    STORAGE_KEYS.ROUNDS,
+    STORAGE_KEYS.BALANCE_HISTORY
+  ]);
+  return {
+    app: 'Aviator Risk Manager',
+    exportedAt: new Date().toISOString(),
+    data: {
+      arm_settings: data[STORAGE_KEYS.SETTINGS] || DEFAULT_SETTINGS,
+      arm_sessions: Array.isArray(data[STORAGE_KEYS.SESSIONS]) ? data[STORAGE_KEYS.SESSIONS] : [],
+      arm_rounds: Array.isArray(data[STORAGE_KEYS.ROUNDS]) ? data[STORAGE_KEYS.ROUNDS] : [],
+      arm_balance_history: Array.isArray(data[STORAGE_KEYS.BALANCE_HISTORY]) ? data[STORAGE_KEYS.BALANCE_HISTORY] : []
+    }
+  };
+}
+
+export async function importFullBackup(backup) {
+  const payload = backup?.data || backup;
+  if (!payload || typeof payload !== 'object') {
+    throw new Error('Ficheiro de backup inválido.');
+  }
+  const hasAnyKey =
+    payload.arm_settings ||
+    Array.isArray(payload.arm_sessions) ||
+    Array.isArray(payload.arm_rounds);
+  if (!hasAnyKey) {
+    throw new Error('O ficheiro JSON não contém dados válidos do Aviator Risk Manager.');
+  }
+
+  const updates = {};
+  if (payload.arm_settings && typeof payload.arm_settings === 'object') {
+    updates[STORAGE_KEYS.SETTINGS] = { ...DEFAULT_SETTINGS, ...payload.arm_settings };
+  }
+  if (Array.isArray(payload.arm_sessions)) {
+    updates[STORAGE_KEYS.SESSIONS] = payload.arm_sessions.slice(0, 500);
+  }
+  if (Array.isArray(payload.arm_rounds)) {
+    updates[STORAGE_KEYS.ROUNDS] = payload.arm_rounds.slice(-1000);
+  }
+  if (Array.isArray(payload.arm_balance_history)) {
+    updates[STORAGE_KEYS.BALANCE_HISTORY] = payload.arm_balance_history.slice(-200);
+  }
+
+  await setStorage(updates);
+  return {
+    sessionsCount: Array.isArray(updates[STORAGE_KEYS.SESSIONS]) ? updates[STORAGE_KEYS.SESSIONS].length : 0,
+    roundsCount: Array.isArray(updates[STORAGE_KEYS.ROUNDS]) ? updates[STORAGE_KEYS.ROUNDS].length : 0
+  };
 }

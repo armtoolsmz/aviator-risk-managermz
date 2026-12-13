@@ -348,6 +348,10 @@
                   <label for="cfgDailyLossLimit">Limite Diário (MT, 0=off)</label>
                   <input id="cfgDailyLossLimit" type="number" step="1" min="0" required />
                 </div>
+                <div class="field">
+                  <label for="cfgDailyProfitTarget">Meta Diária (MT, 0=off)</label>
+                  <input id="cfgDailyProfitTarget" type="number" step="1" min="0" required />
+                </div>
               </div>
               <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Guardar Configuração</button>
@@ -383,6 +387,46 @@
             <p class="muted-text mt-10">
               Todos os dados são guardados localmente no browser através da <code>chrome.storage.local</code>. Não são enviados para servidores externos.
             </p>
+            <div class="form-actions mt-10">
+              <button id="btnExportBackup" type="button" class="btn btn-secondary btn-sm">Exportar Backup JSON</button>
+              <button id="btnImportBackup" type="button" class="btn btn-ghost btn-sm">Restaurar Backup</button>
+              <input id="importBackupInput" type="file" accept=".json" class="hidden" />
+              <span id="backupFeedback" class="feedback-text"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Calculadora Rápida de Risco &amp; Stake</h3>
+            <span class="meta-text">Simulação matemática de banca e resistência</span>
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="calcBankroll">Banca (MT)</label>
+              <input id="calcBankroll" type="number" step="1" min="1" value="1000" />
+            </div>
+            <div class="field">
+              <label for="calcStake">Aposta (MT)</label>
+              <input id="calcStake" type="number" step="0.5" min="1" value="10" />
+            </div>
+            <div class="field">
+              <label for="calcTarget">Alvo Cashout (x)</label>
+              <input id="calcTarget" type="number" step="0.1" min="1.05" value="2.00" />
+            </div>
+            <div class="field">
+              <label>Atalhos da Banca</label>
+              <div class="toolbar-actions">
+                <button type="button" class="btn btn-ghost btn-sm calc-pct-btn" data-pct="0.005">0,5%</button>
+                <button type="button" class="btn btn-ghost btn-sm calc-pct-btn" data-pct="0.01">1%</button>
+                <button type="button" class="btn btn-ghost btn-sm calc-pct-btn" data-pct="0.02">2%</button>
+              </div>
+            </div>
+          </div>
+          <div class="sub-metrics mt-10">
+            <div><span>Lucro / ronda</span><strong id="calcWinProfit" class="text-pos">+10,00 MT</strong></div>
+            <div><span>Resistência (perdas seguidas)</span><strong id="calcRunway">100 rondas</strong></div>
+            <div><span>Vitórias p/ Meta Sessão</span><strong id="calcWinsToGoal">10</strong></div>
           </div>
         </div>
 
@@ -436,6 +480,7 @@
                 <tr>
                   <th>Início</th>
                   <th>Casa</th>
+                  <th>Tag</th>
                   <th>Duração</th>
                   <th>Banca Inicial</th>
                   <th>Banca Final</th>
@@ -446,7 +491,7 @@
                 </tr>
               </thead>
               <tbody id="sessionsTableBody">
-                <tr><td colspan="9" class="empty-cell">Nenhuma sessão concluída ainda.</td></tr>
+                <tr><td colspan="10" class="empty-cell">Nenhuma sessão concluída ainda.</td></tr>
               </tbody>
             </table>
           </div>

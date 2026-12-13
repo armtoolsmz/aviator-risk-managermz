@@ -9,7 +9,9 @@ import {
   clearRounds,
   confirmDetectedBalance,
   onStorageChanged,
-  formatMT
+  formatMT,
+  exportFullBackup,
+  importFullBackup
 } from '../services/storageService.js';
 import { computeStatistics } from '../services/statisticsService.js';
 import { computeSessionMetrics, evaluateAlerts } from '../services/riskManager.js';
@@ -154,8 +156,19 @@ const els = {
   cfgAutoPauseLoss: document.getElementById('cfgAutoPauseLoss'),
   cfgAutoPauseTarget: document.getElementById('cfgAutoPauseTarget'),
   cfgDailyLossLimit: document.getElementById('cfgDailyLossLimit'),
+  cfgDailyProfitTarget: document.getElementById('cfgDailyProfitTarget'),
   settingsFeedback: document.getElementById('settingsFeedback'),
   platformFilterSelector: document.getElementById('platformFilterSelector'),
+  btnExportBackup: document.getElementById('btnExportBackup'),
+  btnImportBackup: document.getElementById('btnImportBackup'),
+  importBackupInput: document.getElementById('importBackupInput'),
+  backupFeedback: document.getElementById('backupFeedback'),
+  calcBankroll: document.getElementById('calcBankroll'),
+  calcStake: document.getElementById('calcStake'),
+  calcTarget: document.getElementById('calcTarget'),
+  calcWinProfit: document.getElementById('calcWinProfit'),
+  calcRunway: document.getElementById('calcRunway'),
+  calcWinsToGoal: document.getElementById('calcWinsToGoal'),
   btnExportSessionsCsv: document.getElementById('btnExportSessionsCsv'),
   dailyFilterSelector: document.getElementById('dailyFilterSelector'),
   btnExportDailyCsv: document.getElementById('btnExportDailyCsv'),
@@ -372,7 +385,81 @@ async function renderAll() {
     });
   }
   renderDailyReportTable(dailyRows, displayCurrency);
-  if (els.platformFilterSelector) {
+  function updateStakeCalculator() {
+  if (!els.calcBankroll || !els.calcStake || !els.calcTarget) return;
+  const bankroll = Math.max(1, Number(els.calcBankroll.value) || 0);
+  const stake = Math.max(0.5, Number(els.calcStake.value) || 0);
+  const target = Math.max(1.01, Number(els.calcTarget.value) || 2);
+  const winProfit = Math.round(stake * (target - 1) * 100) / 100;
+  const runway = stake > 0 ? Math.floor(bankroll / stake) : 0;
+  const profitTarget = Number(appState?.settings?.sessionProfitTarget ?? 100);
+  const winsToGoal = winProfit > 0 ? Math.ceil(profitTarget / winProfit) : 0;
+
+  if (els.calcWinProfit) els.calcWinProfit.textContent = `+${formatMT(winProfit)}`;
+  if (els.calcRunway) els.calcRunway.textContent = `${runway} rondas`;
+  if (els.calcWinsToGoal) els.calcWinsToGoal.textContent = `${winsToGoal}`;
+}
+
+[els.calcBankroll, els.calcStake, els.calcTarget].forEach((input) => {
+  if (input) input.addEventListener('input', updateStakeCalculator);
+});
+
+document.querySelectorAll('.calc-pct-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const pct = Number(btn.getAttribute('data-pct')) || 0.01;
+    const bankroll = Math.max(1, Number(els.calcBankroll?.value) || 1000);
+    if (els.calcStake) {
+      els.calcStake.value = Math.max(1, Math.round(bankroll * pct * 100) / 100);
+      updateStakeCalculator();
+    }
+  });
+});
+
+if (els.btnExportBackup) {
+  els.btnExportBackup.addEventListener('click', async () => {
+    try {
+      const backup = await exportFullBackup();
+      downloadFile(`aviator-risk-backup-${todayFileStamp()}.json`, JSON.stringify(backup, null, 2), 'application/json');
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = 'Backup exportado.';
+        els.backupFeedback.className = 'feedback-text text-pos';
+      }
+    } catch (err) {
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = err.message;
+        els.backupFeedback.className = 'feedback-text text-neg';
+      }
+    }
+  });
+}
+
+if (els.btnImportBackup && els.importBackupInput) {
+  els.btnImportBackup.addEventListener('click', () => els.importBackupInput.click());
+  els.importBackupInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await importFullBackup(parsed);
+      settingsHydrated = false;
+      await renderAll();
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = `Restaurado: ${res.sessionsCount} sessões, ${res.roundsCount} rondas.`;
+        els.backupFeedback.className = 'feedback-text text-pos';
+      }
+    } catch (err) {
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = err.message;
+        els.backupFeedback.className = 'feedback-text text-neg';
+      }
+    } finally {
+      els.importBackupInput.value = '';
+    }
+  });
+}
+
+if (els.platformFilterSelector) {
     els.platformFilterSelector.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.platform === platformFilter);
     });
@@ -382,8 +469,16 @@ async function renderAll() {
   // Preencher configuração apenas na primeira carga para não interromper edição
   if (!settingsHydrated) {
     hydrateSettingsForm(settings);
+    if (els.calcBankroll) {
+      const bal = typeof detectedBalance?.value === 'number' && detectedBalance.value > 0
+        ? detectedBalance.value
+        : settings.initialBankroll;
+      els.calcBankroll.value = Math.round(bal);
+      if (els.calcStake) els.calcStake.value = Math.max(1, Math.round(bal * 0.01));
+    }
     settingsHydrated = true;
   }
+  updateStakeCalculator();
 
   // Gráficos
   renderCharts(state, metrics, stats);
@@ -578,7 +673,7 @@ function renderSessionsTable(sessions, daily) {
   if (list.length === 0) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 9;
+    td.colSpan = 10;
     td.className = 'empty-cell';
     td.textContent = 'Nenhuma sessão concluída ainda.';
     tr.appendChild(td);
@@ -595,6 +690,7 @@ function renderSessionsTable(sessions, daily) {
     tr.innerHTML = `
       <td>${formatDateTime(s.startedAt)}</td>
       <td>${s.platform || '-'}</td>
+      <td>${escapeHtml(s.tag || '-')}</td>
       <td>${sum.durationMinutes ?? 0} min</td>
       <td>${formatMT(sum.initialBankroll ?? s.initialBankroll)}</td>
       <td>${formatMT(sum.finalBankroll ?? s.initialBankroll)}</td>
@@ -621,6 +717,7 @@ function hydrateSettingsForm(s) {
   if (els.cfgAutoPauseLoss) els.cfgAutoPauseLoss.value = s.autoPauseLossMinutes ?? 30;
   if (els.cfgAutoPauseTarget) els.cfgAutoPauseTarget.value = s.autoPauseTargetMinutes ?? 15;
   if (els.cfgDailyLossLimit) els.cfgDailyLossLimit.value = s.dailyLossLimit ?? 0;
+  if (els.cfgDailyProfitTarget) els.cfgDailyProfitTarget.value = s.dailyProfitTarget ?? 0;
 }
 
 // Event Listeners
@@ -757,7 +854,8 @@ els.settingsForm.addEventListener('submit', async (e) => {
       balanceDropAlertPercent: els.cfgDropPct.value,
       autoPauseLossMinutes: els.cfgAutoPauseLoss?.value,
       autoPauseTargetMinutes: els.cfgAutoPauseTarget?.value,
-      dailyLossLimit: els.cfgDailyLossLimit?.value
+      dailyLossLimit: els.cfgDailyLossLimit?.value,
+      dailyProfitTarget: els.cfgDailyProfitTarget?.value
     });
     hydrateSettingsForm(saved);
     els.settingsFeedback.textContent = 'Configuração guardada.';
@@ -818,6 +916,80 @@ els.btnSaveManualBalance.addEventListener('click', async () => {
     alert(err.message);
   }
 });
+
+function updateStakeCalculator() {
+  if (!els.calcBankroll || !els.calcStake || !els.calcTarget) return;
+  const bankroll = Math.max(1, Number(els.calcBankroll.value) || 0);
+  const stake = Math.max(0.5, Number(els.calcStake.value) || 0);
+  const target = Math.max(1.01, Number(els.calcTarget.value) || 2);
+  const winProfit = Math.round(stake * (target - 1) * 100) / 100;
+  const runway = stake > 0 ? Math.floor(bankroll / stake) : 0;
+  const profitTarget = Number(appState?.settings?.sessionProfitTarget ?? 100);
+  const winsToGoal = winProfit > 0 ? Math.ceil(profitTarget / winProfit) : 0;
+
+  if (els.calcWinProfit) els.calcWinProfit.textContent = `+${formatMT(winProfit)}`;
+  if (els.calcRunway) els.calcRunway.textContent = `${runway} rondas`;
+  if (els.calcWinsToGoal) els.calcWinsToGoal.textContent = `${winsToGoal}`;
+}
+
+[els.calcBankroll, els.calcStake, els.calcTarget].forEach((input) => {
+  if (input) input.addEventListener('input', updateStakeCalculator);
+});
+
+document.querySelectorAll('.calc-pct-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const pct = Number(btn.getAttribute('data-pct')) || 0.01;
+    const bankroll = Math.max(1, Number(els.calcBankroll?.value) || 1000);
+    if (els.calcStake) {
+      els.calcStake.value = Math.max(1, Math.round(bankroll * pct * 100) / 100);
+      updateStakeCalculator();
+    }
+  });
+});
+
+if (els.btnExportBackup) {
+  els.btnExportBackup.addEventListener('click', async () => {
+    try {
+      const backup = await exportFullBackup();
+      downloadFile(`aviator-risk-backup-${todayFileStamp()}.json`, JSON.stringify(backup, null, 2), 'application/json');
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = 'Backup exportado.';
+        els.backupFeedback.className = 'feedback-text text-pos';
+      }
+    } catch (err) {
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = err.message;
+        els.backupFeedback.className = 'feedback-text text-neg';
+      }
+    }
+  });
+}
+
+if (els.btnImportBackup && els.importBackupInput) {
+  els.btnImportBackup.addEventListener('click', () => els.importBackupInput.click());
+  els.importBackupInput.addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const res = await importFullBackup(parsed);
+      settingsHydrated = false;
+      await renderAll();
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = `Restaurado: ${res.sessionsCount} sessões, ${res.roundsCount} rondas.`;
+        els.backupFeedback.className = 'feedback-text text-pos';
+      }
+    } catch (err) {
+      if (els.backupFeedback) {
+        els.backupFeedback.textContent = err.message;
+        els.backupFeedback.className = 'feedback-text text-neg';
+      }
+    } finally {
+      els.importBackupInput.value = '';
+    }
+  });
+}
 
 if (els.platformFilterSelector) {
   els.platformFilterSelector.addEventListener('click', (e) => {

@@ -42,6 +42,8 @@ const els = {
   statSummary: document.getElementById('statSummary'),
   recentChips: document.getElementById('recentChips'),
   btnToggleSession: document.getElementById('btnToggleSession'),
+  endTagPicker: document.getElementById('endTagPicker'),
+  btnSkipEndTag: document.getElementById('btnSkipEndTag'),
   btnCooldown: document.getElementById('btnCooldown'),
   pausePicker: document.getElementById('pausePicker'),
   btnCancelPause: document.getElementById('btnCancelPause'),
@@ -349,13 +351,15 @@ async function render() {
     liveStakes: effectiveStatus === 'connected' ? liveStakes : null
   });
 
-  // Alertas de tempo diário acumulado e limite de perda diário
+  // Alertas de tempo diário acumulado, limite diário e meta diária
   const todayStr = new Date().toISOString().slice(0, 10);
   const pastTodaySessions = (state.sessions || []).filter((s) => (s.startedAt || '').slice(0, 10) === todayStr);
   const pastTodayPnL = pastTodaySessions.reduce((acc, s) => acc + (Number(s.summary?.netPnL) || 0), 0);
   const dailyNetPnL = Math.round((pastTodayPnL + (activeSession?.active ? displayPnL : 0)) * 100) / 100;
   const dailyLossLimit = Number(settings.dailyLossLimit ?? 0);
+  const dailyProfitTarget = Number(settings.dailyProfitTarget ?? 0);
   const dailyLossReached = dailyLossLimit > 0 && dailyNetPnL <= -dailyLossLimit;
+  const dailyProfitReached = dailyProfitTarget > 0 && dailyNetPnL >= dailyProfitTarget;
 
   if (dailyLossReached) {
     alerts.push({
@@ -364,6 +368,14 @@ async function render() {
       suggestedPauseMinutes: 60,
       title: `Limite diário atingido (${formatMT(dailyNetPnL, displayCurrency)})`,
       message: `As perdas acumuladas hoje atingiram o limite diário de ${formatMT(dailyLossLimit, displayCurrency)}. Pare por hoje.`
+    });
+  } else if (dailyProfitReached) {
+    alerts.push({
+      id: 'daily_profit_target',
+      severity: 'success',
+      suggestedPauseMinutes: 30,
+      title: `Meta diária atingida (+${formatMT(dailyNetPnL, displayCurrency)})`,
+      message: `Atingiu a meta de lucro do dia (${formatMT(dailyProfitTarget, displayCurrency)}). Proteja os ganhos e encerre por hoje.`
     });
   }
 
@@ -425,6 +437,9 @@ async function render() {
   } else if (dailyLossReached) {
     els.sessionStatusBanner.textContent = `Limite diário atingido (${formatMT(dailyNetPnL, displayCurrency)}) - pare por hoje.`;
     els.sessionStatusBanner.className = 'status-msg loss-high';
+  } else if (dailyProfitReached) {
+    els.sessionStatusBanner.textContent = `Meta diária atingida (+${formatMT(dailyNetPnL, displayCurrency)}) - proteja o lucro!`;
+    els.sessionStatusBanner.className = 'status-msg profit';
   } else if (detectedBalance && typeof detectedBalance.value === 'number' && detectedBalance.value <= 0) {
     els.sessionStatusBanner.textContent = 'Sem saldo disponível - evite depositar por impulso.';
     els.sessionStatusBanner.className = 'status-msg loss-high';
@@ -598,7 +613,7 @@ if (els.btnCancelPause) {
   });
 }
 
-document.querySelectorAll('.pause-preset').forEach((btn) => {
+document.querySelectorAll('.pause-preset[data-minutes]').forEach((btn) => {
   btn.addEventListener('click', () => {
     const mins = Number(btn.getAttribute('data-minutes'));
     activatePause(mins);
@@ -622,30 +637,56 @@ els.btnDismissClosed.addEventListener('click', () => {
   els.lastClosedBanner.classList.add('hidden');
 });
 
+async function finalizeEndSession(tag = '') {
+  try {
+    if (els.endTagPicker) els.endTagPicker.classList.add('hidden');
+    const archived = await endSession('', tag);
+    const sum = archived?.summary || {};
+    const pnl = Number(sum.netPnL ?? 0);
+    const cur = currentState?.detectedBalance?.currency || 'MZN';
+    if (pnl > 0) {
+      els.lastClosedText.textContent = `Parabéns! Saiu com +${formatMT(pnl, cur)} de lucro.`;
+      els.lastClosedBanner.className = 'summary-toast profit';
+      launchConfetti();
+    } else if (pnl < 0) {
+      els.lastClosedText.textContent = `Sessão encerrada com ${formatMT(pnl, cur)}.`;
+      els.lastClosedBanner.className = 'summary-toast loss';
+    } else {
+      els.lastClosedText.textContent = `Sessão encerrada equilibrada (${formatMT(0, cur)}).`;
+      els.lastClosedBanner.className = 'summary-toast';
+    }
+    await render();
+  } catch (err) {
+    alert(err.message);
+  }
+}
+
+document.querySelectorAll('.end-tag-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const tag = btn.getAttribute('data-tag') || '';
+    finalizeEndSession(tag);
+  });
+});
+
+if (els.btnSkipEndTag) {
+  els.btnSkipEndTag.addEventListener('click', () => finalizeEndSession(''));
+}
+
 els.btnToggleSession.addEventListener('click', async () => {
   try {
     if (currentState?.activeSession?.active) {
-      const archived = await endSession();
-      const sum = archived?.summary || {};
-      const pnl = Number(sum.netPnL ?? 0);
-      const cur = currentState?.detectedBalance?.currency || 'MZN';
-      if (pnl > 0) {
-        els.lastClosedText.textContent = `Parabéns! Saiu com +${formatMT(pnl, cur)} de lucro.`;
-        els.lastClosedBanner.className = 'summary-toast profit';
-        launchConfetti();
-      } else if (pnl < 0) {
-        els.lastClosedText.textContent = `Sessão encerrada com ${formatMT(pnl, cur)}.`;
-        els.lastClosedBanner.className = 'summary-toast loss';
-      } else {
-        els.lastClosedText.textContent = `Sessão encerrada equilibrada (${formatMT(0, cur)}).`;
-        els.lastClosedBanner.className = 'summary-toast';
+      if (els.endTagPicker) {
+        els.endTagPicker.classList.toggle('hidden');
+        return;
       }
+      await finalizeEndSession('');
     } else {
+      if (els.endTagPicker) els.endTagPicker.classList.add('hidden');
       els.lastClosedBanner.classList.add('hidden');
       celebratedSessionId = null;
       await startSession();
+      await render();
     }
-    await render();
   } catch (err) {
     alert(err.message);
   }

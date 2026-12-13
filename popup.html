@@ -12,7 +12,7 @@
     <header class="header">
       <div class="brand">
         <span id="statusDot" class="dot"></span>
-        <span class="title">Aviator Risk Manager <small id="extVersion" class="muted">v2.20.0</small></span>
+        <span class="title">Aviator Risk Manager <small id="extVersion" class="muted">v2.21.0</small></span>
       </div>
       <div class="header-right">
         <button id="btnSoundToggle" type="button" class="icon-btn" title="Som dos alertas ligado/desligado">🔊</button>
@@ -112,6 +112,19 @@
         <input id="pauseMinutesInput" type="number" min="1" max="240" step="1" placeholder="Minutos (ex: 20)" required />
         <button type="submit" class="btn-mini">Activar</button>
       </form>
+    </div>
+
+    <div id="endTagPicker" class="pause-picker hidden">
+      <div class="pause-picker-head">
+        <span class="label">Como foi esta sessão?</span>
+        <button id="btnSkipEndTag" type="button" class="btn-mini ghost" title="Encerrar sem tag">Saltar</button>
+      </div>
+      <div class="pause-presets" style="grid-template-columns: repeat(2, 1fr);">
+        <button type="button" class="btn-mini pause-preset end-tag-btn" data-tag="Disciplinado">Disciplinado</button>
+        <button type="button" class="btn-mini pause-preset end-tag-btn" data-tag="Meta atingida">Meta atingida</button>
+        <button type="button" class="btn-mini pause-preset end-tag-btn" data-tag="Impulso">Impulso</button>
+        <button type="button" class="btn-mini pause-preset end-tag-btn" data-tag="Cansado">Cansado</button>
+      </div>
     </div>
 
     <footer class="actions">

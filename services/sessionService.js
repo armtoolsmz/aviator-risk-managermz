@@ -113,7 +113,7 @@ export async function undoLastBet() {
   return { session: next, metrics };
 }
 
-export async function endSession(note = '') {
+export async function endSession(note = '', tag = '') {
   const settings = await getSettings();
   const res = await getStorage([
     STORAGE_KEYS.ACTIVE_SESSION,
@@ -141,6 +141,7 @@ export async function endSession(note = '') {
     ...session,
     active: false,
     platform: session.platform || connection?.platform || null,
+    tag: String(tag || '').trim(),
     endedAt: new Date().toISOString(),
     detectedBalanceEnd: endBal,
     note: String(note || session.note || '').trim(),
@@ -287,6 +288,7 @@ export function exportSessionsToCSV(sessions) {
   const headers = [
     'ID_Sessao',
     'Casa',
+    'Tag',
     'Inicio',
     'Fim',
     'Duracao_Min',
@@ -311,6 +313,7 @@ export function exportSessionsToCSV(sessions) {
     return [
       s.id,
       s.platform || '',
+      csvEscape(s.tag || ''),
       s.startedAt || '',
       s.endedAt || '',
       sum.durationMinutes ?? 0,

@@ -220,7 +220,7 @@ export function evaluateAlerts({ session, metrics, settings, detectedBalance, ba
     }
   }
 
-  // Aviso de leitura passiva se o campo de aposta no Aviator ultrapassar o máximo configurado
+  // Aviso de leitura passiva se o campo de aposta no Aviator ultrapassar o máximo configurado ou 2% da banca
   if (liveStakes && typeof liveStakes.maxStake === 'number' && liveStakes.maxStake > maxBet) {
     const isRiskyState =
       metrics.accumulatedLoss >= warningThreshold ||
@@ -236,6 +236,23 @@ export function evaluateAlerts({ session, metrics, settings, detectedBalance, ba
       message: isRiskyState
         ? 'Está a tentar apostar acima do limite habitual num momento de perda ou impulso. Reduza o valor ou faça uma pausa.'
         : 'O valor no campo de aposta do Aviator está acima do máximo habitual configurado.'
+    });
+  } else if (
+    liveStakes &&
+    typeof liveStakes.maxStake === 'number' &&
+    detectedBalance &&
+    typeof detectedBalance.value === 'number' &&
+    detectedBalance.value > 0 &&
+    liveStakes.maxStake > Math.max(10, round2(detectedBalance.value * 0.02))
+  ) {
+    const cur = detectedBalance.currency || 'MZN';
+    const pct = round2((liveStakes.maxStake / detectedBalance.value) * 100);
+    alerts.push({
+      id: 'live_stake_pct_exceeded',
+      severity: 'warning',
+      suggestedPauseMinutes: 5,
+      title: `Aposta alta para a banca (${pct}% do saldo)`,
+      message: `O valor no campo de aposta (${formatMT(liveStakes.maxStake, cur)}) representa ${pct}% da banca actual. O recomendado é 0,5%–1%.`
     });
   }
 
