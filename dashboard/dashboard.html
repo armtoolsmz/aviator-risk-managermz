@@ -336,6 +336,14 @@
                   <label for="cfgDropPct">Alerta Queda Saldo (%)</label>
                   <input id="cfgDropPct" type="number" step="1" min="1" max="100" required />
                 </div>
+                <div class="field">
+                  <label for="cfgAutoPauseLoss">Pausa Auto Limite (min)</label>
+                  <input id="cfgAutoPauseLoss" type="number" step="1" min="1" max="240" required />
+                </div>
+                <div class="field">
+                  <label for="cfgAutoPauseTarget">Pausa Auto Meta (min)</label>
+                  <input id="cfgAutoPauseTarget" type="number" step="1" min="1" max="240" required />
+                </div>
               </div>
               <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Guardar Configuração</button>
@@ -416,17 +424,18 @@
               <thead>
                 <tr>
                   <th>Início</th>
+                  <th>Casa</th>
                   <th>Duração</th>
                   <th>Banca Inicial</th>
                   <th>Banca Final</th>
                   <th>L/P (MT)</th>
                   <th>Variação</th>
                   <th>Apostas (V/D)</th>
-                  <th>Saldo PremierBet</th>
+                  <th>Saldo Final Conta</th>
                 </tr>
               </thead>
               <tbody id="sessionsTableBody">
-                <tr><td colspan="8" class="empty-cell">Nenhuma sessão concluída ainda.</td></tr>
+                <tr><td colspan="9" class="empty-cell">Nenhuma sessão concluída ainda.</td></tr>
               </tbody>
             </table>
           </div>
@@ -438,7 +447,7 @@
   <!-- Modal simples para correcção manual de saldo -->
   <div id="balanceModal" class="modal hidden">
     <div class="modal-card">
-      <h3>Confirmar ou Corrigir Saldo PremierBet</h3>
+      <h3>Confirmar ou Corrigir Saldo da Conta</h3>
       <p class="muted-text">Utilize este campo apenas se a leitura automática não corresponder ao saldo real visível na conta.</p>
       <div class="field mt-10">
         <label for="manualBalanceInput">Saldo real da conta (MT)</label>

@@ -1,7 +1,20 @@
 // Service Worker (Manifest V3) - Aviator Risk Manager 2.0
-// Funde leituras do frame principal PremierBet e do frame do jogo Aviator (crash.aviator.studio).
+// Funde leituras do frame principal (PremierBet / ElephantBet) e do frame do jogo Aviator.
 
 const FRAME_TTL_MS = 25000;
+const SUPPORTED_TAB_URLS = [
+  'https://premierbet.co.mz/*',
+  'https://www.premierbet.co.mz/*',
+  'https://elephantbet.co.mz/*',
+  'https://www.elephantbet.co.mz/*'
+];
+
+function detectPlatformFromUrl(url) {
+  const lower = String(url || '').toLowerCase();
+  if (lower.includes('elephantbet.co.mz')) return 'ElephantBet';
+  if (lower.includes('premierbet.co.mz')) return 'PremierBet';
+  return null;
+}
 
 // Abrir o Painel Lateral fixo ao clicar no ícone da extensão
 if (chrome.sidePanel && chrome.sidePanel.setPanelBehavior) {
@@ -27,7 +40,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         consecutiveLossAlert: 3,
         maxSessionMinutes: 60,
         balanceDropAlertPercent: 10,
-        analysisWindow: 50
+        analysisWindow: 50,
+        autoPauseLossMinutes: 30,
+        autoPauseTargetMinutes: 15
       }
     });
   }
@@ -81,7 +96,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 chrome.tabs.onRemoved.addListener(async () => {
   try {
     const tabs = await chrome.tabs.query({
-      url: ['https://premierbet.co.mz/*', 'https://www.premierbet.co.mz/*']
+      url: SUPPORTED_TAB_URLS
     });
     const hasAviatorTab = (tabs || []).some((t) => (t.url || '').toLowerCase().includes('aviator'));
     if (!hasAviatorTab) {
@@ -89,6 +104,7 @@ chrome.tabs.onRemoved.addListener(async () => {
         arm_connection: {
           status: 'no_data',
           message: 'Offline - abra o jogo Aviator',
+          platform: null,
           url: null,
           tabId: null,
           isAviatorPage: false,
@@ -108,7 +124,12 @@ chrome.tabs.onRemoved.addListener(async () => {
 async function handleContentUpdate(payload, sender) {
   const now = new Date().toISOString();
   const senderUrl = (sender?.url || '').toLowerCase();
-  const isGameFrame = Boolean(payload?.isGameFrame || senderUrl.includes('aviator.studio'));
+  const isGameFrame = Boolean(
+    payload?.isGameFrame ||
+    senderUrl.includes('aviator.studio') ||
+    senderUrl.includes('spribegaming.com') ||
+    senderUrl.includes('spribe.io')
+  );
   const tabUrl = sender?.tab?.url || payload?.url || null;
 
   const data = await chrome.storage.local.get([
@@ -123,6 +144,13 @@ async function handleContentUpdate(payload, sender) {
   const updates = {};
   const prevBalance = data.arm_detected_balance || null;
   const prevConn = data.arm_connection || {};
+  const platform = detectPlatformFromUrl(tabUrl) || payload?.platform || prevConn?.platform || null;
+  const platformSwitched = Boolean(prevConn?.platform && platform && prevConn.platform !== platform);
+
+  if (platformSwitched) {
+    updates.arm_rounds = [];
+    updates.arm_balance_history = [];
+  }
 
   const incomingBalance = payload?.balance;
   const hasIncomingBalance = Boolean(incomingBalance && typeof incomingBalance.value === 'number' && Number.isFinite(incomingBalance.value));
@@ -130,16 +158,16 @@ async function handleContentUpdate(payload, sender) {
 
   // Não deixar o frame principal (sem saldo visível) sobrescrever um saldo recente do frame do jogo
   const lastSeenRef = prevBalance?.lastSeenAt || prevBalance?.updatedAt;
-  const prevBalanceFresh = lastSeenRef && (Date.now() - new Date(lastSeenRef).getTime()) < FRAME_TTL_MS;
+  const prevBalanceFresh = !platformSwitched && lastSeenRef && (Date.now() - new Date(lastSeenRef).getTime()) < FRAME_TTL_MS;
 
   if (hasIncomingBalance) {
-    const changed = !prevBalance || prevBalance.value !== incomingBalance.value;
+    const changed = platformSwitched || !prevBalance || prevBalance.value !== incomingBalance.value;
     updates.arm_detected_balance = {
       value: incomingBalance.value,
       currency: incomingBalance.currency || 'MZN',
       rawText: incomingBalance.rawText || '',
       confidence: incomingBalance.confidence || 'high',
-      contextLabel: incomingBalance.contextLabel || (isGameFrame ? 'Aviator' : 'PremierBet'),
+      contextLabel: incomingBalance.contextLabel || (isGameFrame ? (platform ? `Aviator · ${platform}` : 'Aviator') : (platform || 'Casa de apostas')),
       confirmed: prevBalance && !changed ? Boolean(prevBalance.confirmed) : false,
       source: isGameFrame ? 'aviator_frame' : 'detected',
       detectedAt: prevBalance?.detectedAt || now,
@@ -150,7 +178,7 @@ async function handleContentUpdate(payload, sender) {
     };
 
     if (changed) {
-      const hist = Array.isArray(data.arm_balance_history) ? data.arm_balance_history : [];
+      const hist = (!platformSwitched && Array.isArray(data.arm_balance_history)) ? data.arm_balance_history : [];
       hist.push({
         value: incomingBalance.value,
         currency: incomingBalance.currency || 'MZN',
@@ -171,7 +199,7 @@ async function handleContentUpdate(payload, sender) {
         sessionDirty = true;
       }
 
-      if (changed && prevBalance && typeof prevBalance.value === 'number') {
+      if (!platformSwitched && changed && prevBalance && typeof prevBalance.value === 'number') {
         if (incomingBalance.value < prevBalance.value) {
           const dropAmount = Math.round((prevBalance.value - incomingBalance.value) * 100) / 100;
           const streak = (Number(nextSession.liveLossStreak) || 0) + 1;
@@ -191,9 +219,10 @@ async function handleContentUpdate(payload, sender) {
         }
       }
 
-      // Activar pausa anti-impulso automaticamente (30 min) 1x por sessão ao atingir o limite de perda
+      // Activar pausa anti-impulso automaticamente 1x por sessão ao atingir o limite de perda
       const startRef = nextSession.detectedBalanceStart;
       const lossLimit = Number(data.arm_settings?.sessionLossLimit ?? 100);
+      const lossPauseMin = Math.max(1, Number(data.arm_settings?.autoPauseLossMinutes ?? 30));
       if (
         typeof startRef === 'number' &&
         lossLimit > 0 &&
@@ -202,12 +231,13 @@ async function handleContentUpdate(payload, sender) {
       ) {
         nextSession.autoPauseTriggeredForLimit = true;
         nextSession.locked = true;
-        updates.arm_cooldown_until = Date.now() + 30 * 60 * 1000;
+        updates.arm_cooldown_until = Date.now() + lossPauseMin * 60 * 1000;
         sessionDirty = true;
       }
 
-      // Protecção Stop-Win: aviso ao atingir a meta + pausa automática (15 min) após 2 jogadas sem encerrar
+      // Protecção Stop-Win: aviso ao atingir a meta + pausa automática após 2 jogadas sem encerrar
       const profitTarget = Number(data.arm_settings?.sessionProfitTarget ?? 100);
+      const targetPauseMin = Math.max(1, Number(data.arm_settings?.autoPauseTargetMinutes ?? 15));
       if (typeof startRef === 'number' && profitTarget > 0) {
         const livePnL = incomingBalance.value - startRef;
         if (!nextSession.profitTargetReachedAt && livePnL >= profitTarget) {
@@ -223,7 +253,7 @@ async function handleContentUpdate(payload, sender) {
           nextSession.playsAfterTarget = plays;
           if (plays >= 2) {
             nextSession.autoPauseTriggeredForTarget = true;
-            updates.arm_cooldown_until = Date.now() + 15 * 60 * 1000;
+            updates.arm_cooldown_until = Date.now() + targetPauseMin * 60 * 1000;
           }
           sessionDirty = true;
         }
@@ -269,18 +299,18 @@ async function handleContentUpdate(payload, sender) {
         updates.arm_settings = nextSettings;
       }
     }
-  } else if (!prevBalance || (!isGameFrame && !prevBalanceFresh)) {
+  } else if (platformSwitched || !prevBalance || (!isGameFrame && !prevBalanceFresh)) {
     updates.arm_detected_balance = {
-      value: prevBalance?.value ?? null,
-      currency: prevBalance?.currency || 'MZN',
-      rawText: prevBalance?.rawText || '',
-      confidence: prevBalance?.value != null ? prevBalance.confidence : 'none',
-      confirmed: Boolean(prevBalance?.confirmed),
-      source: prevBalance?.source || 'none',
-      detectedAt: prevBalance?.detectedAt || null,
-      updatedAt: prevBalance?.updatedAt || now,
+      value: platformSwitched ? null : (prevBalance?.value ?? null),
+      currency: platformSwitched ? 'MZN' : (prevBalance?.currency || 'MZN'),
+      rawText: platformSwitched ? '' : (prevBalance?.rawText || ''),
+      confidence: (!platformSwitched && prevBalance?.value != null) ? prevBalance.confidence : 'none',
+      confirmed: platformSwitched ? false : Boolean(prevBalance?.confirmed),
+      source: platformSwitched ? 'none' : (prevBalance?.source || 'none'),
+      detectedAt: platformSwitched ? null : (prevBalance?.detectedAt || null),
+      updatedAt: platformSwitched ? now : (prevBalance?.updatedAt || now),
       candidates: Array.isArray(incomingBalance?.candidates) ? incomingBalance.candidates.slice(0, 5) : [],
-      error: incomingBalance?.reason || 'Saldo não detectado.'
+      error: platformSwitched ? 'Troca de plataforma - a aguardar leitura.' : (incomingBalance?.reason || 'Saldo não detectado.')
     };
   }
 
@@ -295,7 +325,7 @@ async function handleContentUpdate(payload, sender) {
 
   // Guardar novos multiplicadores com deduplicação exacta por sobreposição de sequência
   if (hasIncomingRounds) {
-    const existingRounds = Array.isArray(data.arm_rounds) ? data.arm_rounds : [];
+    const existingRounds = (!platformSwitched && Array.isArray(data.arm_rounds)) ? data.arm_rounds : [];
     const validIncoming = payload.rounds
       .map((item) => ({
         value: Number(Number(item.value).toFixed(2)),
@@ -373,10 +403,14 @@ async function handleContentUpdate(payload, sender) {
     message = payload?.statusMessage || 'Erro na leitura';
   } else if (activeBalance || hasIncomingRounds || activeGameFrame) {
     status = 'connected';
-    message = activeBalance ? 'Ligado ao Aviator' : 'Ligado à PremierBet';
+    if (activeBalance) {
+      message = platform ? `Ligado ao Aviator · ${platform}` : 'Ligado ao Aviator';
+    } else {
+      message = platform ? `Ligado à ${platform}` : 'Ligado';
+    }
   } else if (payload?.isLoggedOutHint) {
     status = 'no_data';
-    message = 'Inicie sessão na PremierBet';
+    message = platform ? `Inicie sessão na ${platform}` : 'Inicie sessão';
   } else {
     status = 'no_data';
     message = 'Sem dados visíveis';
@@ -391,6 +425,7 @@ async function handleContentUpdate(payload, sender) {
   updates.arm_connection = {
     status,
     message,
+    platform,
     url: tabUrl,
     tabId: sender?.tab?.id ?? prevConn?.tabId ?? null,
     isAviatorPage: Boolean(payload?.isAviatorPage || prevConn?.isAviatorPage || isGameFrame),

@@ -265,6 +265,7 @@
 
     try {
       const isGameFrame = Boolean(window.ARM_BalanceDetector?.isGameFrame?.());
+      const platform = window.ARM_BalanceDetector?.detectPlatform?.() || null;
       const balanceResult = window.ARM_BalanceDetector
         ? window.ARM_BalanceDetector.detectBalance()
         : null;
@@ -284,10 +285,14 @@
       let statusMessage = 'A aguardar dados';
       if (hasBalance || hasRounds) {
         status = 'connected';
-        statusMessage = isGameFrame ? 'Ligado ao Aviator' : 'Ligado à PremierBet';
+        if (isGameFrame) {
+          statusMessage = platform ? `Ligado ao Aviator · ${platform}` : 'Ligado ao Aviator';
+        } else {
+          statusMessage = platform ? `Ligado à ${platform}` : 'Ligado ao site';
+        }
       } else if (balanceResult?.isLoggedOutHint) {
         status = 'no_data';
-        statusMessage = 'Inicie sessão na PremierBet';
+        statusMessage = platform ? `Inicie sessão na ${platform}` : 'Inicie sessão';
       } else {
         status = 'no_data';
         statusMessage = 'Sem dados visíveis';
@@ -295,6 +300,7 @@
 
       const signature = JSON.stringify({
         g: isGameFrame,
+        p: platform,
         b: balanceResult?.value ?? null,
         st: stakesResult?.maxStake ?? null,
         r: historyResult.rounds.length,
@@ -309,6 +315,7 @@
         type: 'ARM_CONTENT_UPDATE',
         payload: {
           url: window.location.href,
+          platform,
           isGameFrame,
           status,
           statusMessage,

@@ -6,12 +6,13 @@ import { computeSessionMetrics } from './riskManager.js';
 
 export async function startSession(options = {}) {
   const settings = await getSettings();
-  const res = await getStorage([STORAGE_KEYS.ACTIVE_SESSION, STORAGE_KEYS.DETECTED_BALANCE]);
+  const res = await getStorage([STORAGE_KEYS.ACTIVE_SESSION, STORAGE_KEYS.DETECTED_BALANCE, STORAGE_KEYS.CONNECTION]);
   if (res[STORAGE_KEYS.ACTIVE_SESSION]?.active) {
     throw new Error('Já existe uma sessão activa. Encerre-a antes de iniciar outra.');
   }
 
   const detectedBalance = res[STORAGE_KEYS.DETECTED_BALANCE] || null;
+  const connection = res[STORAGE_KEYS.CONNECTION] || null;
   const hasRealBalance = typeof detectedBalance?.value === 'number' && Number.isFinite(detectedBalance.value);
   const initialBankroll = Number.isFinite(Number(options.initialBankroll))
     ? round2(Number(options.initialBankroll))
@@ -21,6 +22,7 @@ export async function startSession(options = {}) {
     id: `ses_${Date.now()}`,
     active: true,
     locked: false,
+    platform: connection?.platform || null,
     startedAt: new Date().toISOString(),
     endedAt: null,
     initialBankroll,
@@ -116,7 +118,8 @@ export async function endSession(note = '') {
   const res = await getStorage([
     STORAGE_KEYS.ACTIVE_SESSION,
     STORAGE_KEYS.SESSIONS,
-    STORAGE_KEYS.DETECTED_BALANCE
+    STORAGE_KEYS.DETECTED_BALANCE,
+    STORAGE_KEYS.CONNECTION
   ]);
   const session = res[STORAGE_KEYS.ACTIVE_SESSION];
   if (!session || !session.active) {
@@ -124,6 +127,7 @@ export async function endSession(note = '') {
   }
 
   const detectedBalance = res[STORAGE_KEYS.DETECTED_BALANCE] || null;
+  const connection = res[STORAGE_KEYS.CONNECTION] || null;
   const metrics = computeSessionMetrics(session, settings);
   const endBal = typeof detectedBalance?.value === 'number' ? round2(detectedBalance.value) : null;
   const startBal = typeof session.detectedBalanceStart === 'number' ? round2(session.detectedBalanceStart) : null;
@@ -136,6 +140,7 @@ export async function endSession(note = '') {
   const archived = {
     ...session,
     active: false,
+    platform: session.platform || connection?.platform || null,
     endedAt: new Date().toISOString(),
     detectedBalanceEnd: endBal,
     note: String(note || session.note || '').trim(),

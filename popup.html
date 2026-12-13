@@ -12,7 +12,7 @@
     <header class="header">
       <div class="brand">
         <span id="statusDot" class="dot"></span>
-        <span class="title">Aviator Risk Manager <small id="extVersion" class="muted">v2.18.0</small></span>
+        <span class="title">Aviator Risk Manager <small id="extVersion" class="muted">v2.19.0</small></span>
       </div>
       <span id="connBadge" class="badge badge-waiting">A aguardar</span>
     </header>
@@ -63,6 +63,7 @@
 
     <div id="cooldownBanner" class="cooldown hidden">
       <span id="cooldownText">Pausa: 05:00</span>
+      <button id="btnCancelCooldown" type="button" class="btn-mini ghost" title="Terminar pausa manual">Cancelar</button>
     </div>
 
     <div id="alertBanner" class="alert hidden"></div>
@@ -84,9 +85,27 @@
       <button id="btnDismissClosed" class="btn-link">OK</button>
     </div>
 
+    <div id="pausePicker" class="pause-picker hidden">
+      <div class="pause-picker-head">
+        <span class="label">Escolher pausa anti-impulso</span>
+        <button id="btnCancelPause" type="button" class="btn-mini ghost" title="Fechar">✕</button>
+      </div>
+      <div class="pause-presets">
+        <button type="button" class="btn-mini pause-preset" data-minutes="5">5m</button>
+        <button type="button" class="btn-mini pause-preset" data-minutes="10">10m</button>
+        <button type="button" class="btn-mini pause-preset" data-minutes="15">15m</button>
+        <button type="button" class="btn-mini pause-preset" data-minutes="30">30m</button>
+        <button type="button" class="btn-mini pause-preset" data-minutes="60">1h</button>
+      </div>
+      <form id="pauseCustomForm" class="goal-edit-row">
+        <input id="pauseMinutesInput" type="number" min="1" max="240" step="1" placeholder="Minutos (ex: 20)" required />
+        <button type="submit" class="btn-mini">Activar</button>
+      </form>
+    </div>
+
     <footer class="actions">
       <button id="btnToggleSession" class="btn btn-secondary">Iniciar</button>
-      <button id="btnCooldown" class="btn btn-ghost" title="Pausa anti-impulso de 5 minutos">Pausa 5m</button>
+      <button id="btnCooldown" class="btn btn-ghost" title="Escolher tempo de pausa anti-impulso">Pausa 5m</button>
       <button id="btnForceScan" class="btn btn-ghost" title="Actualizar leitura">↻</button>
       <button id="btnOpenDashboard" class="btn btn-primary">Dashboard</button>
     </footer>

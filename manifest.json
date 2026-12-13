@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Aviator Risk Manager",
-  "version": "2.18.0",
-  "description": "Painel lateral fixo com gestão de banca, leitura automática de saldo/histórico, estatísticas descritivas e alertas de risco para Aviator na PremierBet Moçambique.",
+  "version": "2.19.0",
+  "description": "Painel lateral fixo com gestão de banca, leitura automática de saldo/histórico, estatísticas descritivas e alertas de risco para Aviator na PremierBet e ElephantBet Moçambique.",
   "permissions": [
     "storage",
     "tabs",
@@ -11,7 +11,11 @@
   "host_permissions": [
     "https://premierbet.co.mz/*",
     "https://www.premierbet.co.mz/*",
-    "https://*.aviator.studio/*"
+    "https://elephantbet.co.mz/*",
+    "https://www.elephantbet.co.mz/*",
+    "https://*.aviator.studio/*",
+    "https://*.spribegaming.com/*",
+    "https://*.spribe.io/*"
   ],
   "action": {
     "default_title": "Abrir Aviator Risk Manager (Painel Lateral)",
@@ -48,7 +52,22 @@
     },
     {
       "matches": [
-        "https://*.aviator.studio/*"
+        "https://elephantbet.co.mz/*",
+        "https://www.elephantbet.co.mz/*"
+      ],
+      "js": [
+        "content/balanceDetector.js",
+        "content/historyDetector.js",
+        "content/content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://*.aviator.studio/*",
+        "https://*.spribegaming.com/*",
+        "https://*.spribe.io/*"
       ],
       "js": [
         "content/balanceDetector.js",

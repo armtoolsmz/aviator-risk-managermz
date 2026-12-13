@@ -26,6 +26,7 @@ const els = {
   conservativeStakeText: document.getElementById('conservativeStakeText'),
   cooldownBanner: document.getElementById('cooldownBanner'),
   cooldownText: document.getElementById('cooldownText'),
+  btnCancelCooldown: document.getElementById('btnCancelCooldown'),
   alertBanner: document.getElementById('alertBanner'),
   sessionStatusBanner: document.getElementById('sessionStatusBanner'),
   lastClosedBanner: document.getElementById('lastClosedBanner'),
@@ -36,6 +37,10 @@ const els = {
   recentChips: document.getElementById('recentChips'),
   btnToggleSession: document.getElementById('btnToggleSession'),
   btnCooldown: document.getElementById('btnCooldown'),
+  pausePicker: document.getElementById('pausePicker'),
+  btnCancelPause: document.getElementById('btnCancelPause'),
+  pauseCustomForm: document.getElementById('pauseCustomForm'),
+  pauseMinutesInput: document.getElementById('pauseMinutesInput'),
   btnForceScan: document.getElementById('btnForceScan'),
   btnOpenDashboard: document.getElementById('btnOpenDashboard')
 };
@@ -97,10 +102,17 @@ async function updateCooldownUI() {
 
   if (remainingMs > 0) {
     const totalSec = Math.ceil(remainingMs / 1000);
-    const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const hh = Math.floor(totalSec / 3600);
+    const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
     const ss = String(totalSec % 60).padStart(2, '0');
-    els.cooldownText.textContent = `Pausa anti-impulso: ${mm}:${ss}`;
+    els.cooldownText.textContent = hh > 0
+      ? `Pausa anti-impulso: ${hh}:${mm}:${ss}`
+      : `Pausa anti-impulso: ${mm}:${ss}`;
     els.cooldownBanner.classList.remove('hidden');
+    if (els.btnCancelCooldown) {
+      els.btnCancelCooldown.classList.toggle('hidden', Boolean(currentState?.activeSession?.locked));
+    }
+    if (els.pausePicker) els.pausePicker.classList.add('hidden');
     els.btnCooldown.disabled = true;
     if (!cooldownTimerId) {
       cooldownTimerId = setInterval(updateCooldownUI, 1000);
@@ -120,37 +132,56 @@ async function render() {
   currentState = state;
   const { settings, connection, detectedBalance, balanceHistory, rounds, activeSession, liveStakes } = state;
 
-  // Verificar em tempo real se existe uma aba ABERTA NO JOGO AVIATOR e se o ping é recente (< 20s)
+  // Verificar em tempo real se existe uma aba ABERTA NO JOGO AVIATOR (PremierBet ou ElephantBet) e se o ping é recente (< 20s)
   const openTabs = await new Promise((resolve) => {
-    chrome.tabs.query({ url: ['https://premierbet.co.mz/*', 'https://www.premierbet.co.mz/*'] }, (tabs) => {
+    chrome.tabs.query({
+      url: [
+        'https://premierbet.co.mz/*',
+        'https://www.premierbet.co.mz/*',
+        'https://elephantbet.co.mz/*',
+        'https://www.elephantbet.co.mz/*'
+      ]
+    }, (tabs) => {
       void chrome.runtime.lastError;
       resolve(tabs || []);
     });
   });
   const aviatorTabs = openTabs.filter((t) => (t.url || '').toLowerCase().includes('aviator'));
+  const primaryTab = aviatorTabs.find((t) => t.active) || aviatorTabs[0] || openTabs.find((t) => t.active) || openTabs[0] || null;
+  const primaryUrl = (primaryTab?.url || '').toLowerCase();
+  const activePlatform = primaryUrl.includes('elephantbet.co.mz')
+    ? 'ElephantBet'
+    : primaryUrl.includes('premierbet.co.mz')
+      ? 'PremierBet'
+      : (connection?.platform || null);
+
   const pingFresh = Boolean(connection?.lastPingAt && (Date.now() - new Date(connection.lastPingAt).getTime()) < 20000);
   let effectiveStatus = connection?.status || 'waiting';
   let effectiveMessage = connection?.message || 'Offline - abra o jogo Aviator';
 
   if (openTabs.length === 0) {
     effectiveStatus = 'no_data';
-    effectiveMessage = 'Offline - abra a PremierBet';
+    effectiveMessage = 'Offline - abra PremierBet ou ElephantBet';
   } else if (aviatorTabs.length === 0) {
     effectiveStatus = 'no_data';
-    effectiveMessage = 'Offline - abra o jogo Aviator';
+    effectiveMessage = activePlatform
+      ? `Offline - abra o Aviator na ${activePlatform}`
+      : 'Offline - abra o jogo Aviator';
   } else if (!pingFresh) {
     effectiveStatus = 'waiting';
     effectiveMessage = 'Offline - recarregue o Aviator (F5)';
   } else if (connection?.isLoggedOutHint) {
     effectiveStatus = 'no_data';
-    effectiveMessage = 'Offline - inicie sessão na PremierBet';
+    effectiveMessage = activePlatform
+      ? `Offline - inicie sessão na ${activePlatform}`
+      : 'Offline - inicie sessão';
   }
 
   // Estado de ligação
   const effectiveConn = { ...connection, status: effectiveStatus, message: effectiveMessage };
   const badge = getConnectionBadgeInfo(effectiveConn);
   const shortLabels = {
-    connected: 'Ligado',
+    connected: activePlatform ? `Ligado · ${activePlatform}` : 'Ligado',
     waiting: 'Offline',
     no_data: 'Offline',
     error: 'Erro'
@@ -416,11 +447,52 @@ els.goalEditForm.addEventListener('submit', async (e) => {
   await render();
 });
 
-els.btnCooldown.addEventListener('click', async () => {
-  const until = Date.now() + activePauseMinutes * 60 * 1000;
+async function activatePause(minutes) {
+  const mins = Math.max(1, Math.min(240, Math.round(Number(minutes) || 5)));
+  const until = Date.now() + mins * 60 * 1000;
+  if (els.pausePicker) els.pausePicker.classList.add('hidden');
   await setStorage({ arm_cooldown_until: until });
   await updateCooldownUI();
+}
+
+els.btnCooldown.addEventListener('click', () => {
+  if (!els.pausePicker) return;
+  const willOpen = els.pausePicker.classList.contains('hidden');
+  els.pausePicker.classList.toggle('hidden');
+  if (willOpen && els.pauseMinutesInput) {
+    els.pauseMinutesInput.value = activePauseMinutes;
+  }
 });
+
+if (els.btnCancelCooldown) {
+  els.btnCancelCooldown.addEventListener('click', async () => {
+    if (currentState?.activeSession?.locked) return;
+    await setStorage({ arm_cooldown_until: 0 });
+    await updateCooldownUI();
+  });
+}
+
+if (els.btnCancelPause) {
+  els.btnCancelPause.addEventListener('click', () => {
+    els.pausePicker.classList.add('hidden');
+  });
+}
+
+document.querySelectorAll('.pause-preset').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const mins = Number(btn.getAttribute('data-minutes'));
+    activatePause(mins);
+  });
+});
+
+if (els.pauseCustomForm) {
+  els.pauseCustomForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const mins = Number(els.pauseMinutesInput.value);
+    if (!Number.isFinite(mins) || mins < 1) return;
+    activatePause(mins);
+  });
+}
 
 els.btnOpenDashboard.addEventListener('click', () => {
   chrome.runtime.sendMessage({ type: 'ARM_OPEN_DASHBOARD' });

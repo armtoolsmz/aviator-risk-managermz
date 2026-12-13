@@ -1,5 +1,5 @@
 // content/balanceDetector.js
-// Detector contextual do saldo real (MZN / MT) na PremierBet e no frame do jogo Aviator.
+// Detector contextual do saldo real (MZN / MT) na PremierBet, ElephantBet e frame do jogo Aviator.
 // NÃO recolhe cookies, tokens ou palavras-passe.
 
 (function () {
@@ -12,9 +12,24 @@
     'levantamento', 'withdraw', 'odd', 'quota', 'grátis', 'gratis', 'free', 'ticket', 'bilhete'
   ];
 
+  function detectPlatform() {
+    const host = (window.location.hostname || '').toLowerCase();
+    const ref = (document.referrer || '').toLowerCase();
+    if (host.includes('elephantbet.co.mz') || ref.includes('elephantbet.co.mz')) return 'ElephantBet';
+    if (host.includes('premierbet.co.mz') || ref.includes('premierbet.co.mz')) return 'PremierBet';
+    return null;
+  }
+
   function isGameFrame() {
     const host = (window.location.hostname || '').toLowerCase();
-    return host.includes('aviator.studio') || (window.self !== window.top && !host.includes('premierbet.co.mz'));
+    const path = (window.location.pathname || '').toLowerCase();
+    if (host.includes('aviator.studio') || host.includes('spribegaming.com') || host.includes('spribe.io')) {
+      return true;
+    }
+    if (host.includes('elephantbet.co.mz') && path.includes('aviator')) {
+      return true;
+    }
+    return window.self !== window.top && !host.includes('premierbet.co.mz') && !host.includes('elephantbet.co.mz');
   }
 
   function parseAmount(raw) {
@@ -239,12 +254,13 @@
     }
 
     if (detectLoggedOutHint()) {
+      const platform = detectPlatform();
       return {
         value: null,
         currency: 'MZN',
         confidence: 'none',
         isLoggedOutHint: true,
-        reason: 'Inicie sessão na PremierBet.',
+        reason: platform ? `Inicie sessão na ${platform}.` : 'Inicie sessão.',
         candidates: []
       };
     }
@@ -346,6 +362,7 @@
     detectBalance,
     detectLoggedOutHint,
     detectActiveStakes,
+    detectPlatform,
     isGameFrame
   };
 })();

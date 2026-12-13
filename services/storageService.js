@@ -25,7 +25,9 @@ export const DEFAULT_SETTINGS = {
   consecutiveLossAlert: 3,
   maxSessionMinutes: 60,
   balanceDropAlertPercent: 10,
-  analysisWindow: 50
+  analysisWindow: 50,
+  autoPauseLossMinutes: 30,
+  autoPauseTargetMinutes: 15
 };
 
 export async function getStorage(keys) {
@@ -79,7 +81,9 @@ export async function saveSettings(partial) {
     balanceDropAlertPercent: sanitizePositive(partial.balanceDropAlertPercent, current.balanceDropAlertPercent, 1, 100),
     analysisWindow: [20, 50, 100].includes(Number(partial.analysisWindow))
       ? Number(partial.analysisWindow)
-      : current.analysisWindow
+      : current.analysisWindow,
+    autoPauseLossMinutes: Math.max(1, Math.min(240, parseInt(partial.autoPauseLossMinutes ?? current.autoPauseLossMinutes, 10) || 30)),
+    autoPauseTargetMinutes: Math.max(1, Math.min(240, parseInt(partial.autoPauseTargetMinutes ?? current.autoPauseTargetMinutes, 10) || 15))
   };
 
   if (next.minBet > next.maxBet) {

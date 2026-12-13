@@ -457,6 +457,34 @@ body {
   padding: 9px 11px;
 }
 
+.pause-picker {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pause-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pause-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.pause-preset {
+  text-align: center;
+  padding: 6px 4px;
+}
+
 .text-pos { color: var(--green); }
 .text-neg { color: var(--red); }
 .hidden { display: none !important; }

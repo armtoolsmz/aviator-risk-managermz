@@ -144,6 +144,8 @@ const els = {
   cfgConsecLoss: document.getElementById('cfgConsecLoss'),
   cfgMaxMinutes: document.getElementById('cfgMaxMinutes'),
   cfgDropPct: document.getElementById('cfgDropPct'),
+  cfgAutoPauseLoss: document.getElementById('cfgAutoPauseLoss'),
+  cfgAutoPauseTarget: document.getElementById('cfgAutoPauseTarget'),
   settingsFeedback: document.getElementById('settingsFeedback'),
   btnExportSessionsCsv: document.getElementById('btnExportSessionsCsv'),
   dailyFilterSelector: document.getElementById('dailyFilterSelector'),
@@ -562,7 +564,7 @@ function renderSessionsTable(sessions, daily) {
   if (list.length === 0) {
     const tr = document.createElement('tr');
     const td = document.createElement('td');
-    td.colSpan = 8;
+    td.colSpan = 9;
     td.className = 'empty-cell';
     td.textContent = 'Nenhuma sessão concluída ainda.';
     tr.appendChild(td);
@@ -578,6 +580,7 @@ function renderSessionsTable(sessions, daily) {
     const pbBalance = s.detectedBalanceEnd != null ? formatMT(s.detectedBalanceEnd) : '-';
     tr.innerHTML = `
       <td>${formatDateTime(s.startedAt)}</td>
+      <td>${s.platform || '-'}</td>
       <td>${sum.durationMinutes ?? 0} min</td>
       <td>${formatMT(sum.initialBankroll ?? s.initialBankroll)}</td>
       <td>${formatMT(sum.finalBankroll ?? s.initialBankroll)}</td>
@@ -601,6 +604,8 @@ function hydrateSettingsForm(s) {
   els.cfgConsecLoss.value = s.consecutiveLossAlert;
   els.cfgMaxMinutes.value = s.maxSessionMinutes;
   els.cfgDropPct.value = s.balanceDropAlertPercent;
+  if (els.cfgAutoPauseLoss) els.cfgAutoPauseLoss.value = s.autoPauseLossMinutes ?? 30;
+  if (els.cfgAutoPauseTarget) els.cfgAutoPauseTarget.value = s.autoPauseTargetMinutes ?? 15;
 }
 
 // Event Listeners
@@ -734,7 +739,9 @@ els.settingsForm.addEventListener('submit', async (e) => {
       maxBetsPerRound: els.cfgMaxBetsRound.value,
       consecutiveLossAlert: els.cfgConsecLoss.value,
       maxSessionMinutes: els.cfgMaxMinutes.value,
-      balanceDropAlertPercent: els.cfgDropPct.value
+      balanceDropAlertPercent: els.cfgDropPct.value,
+      autoPauseLossMinutes: els.cfgAutoPauseLoss?.value,
+      autoPauseTargetMinutes: els.cfgAutoPauseTarget?.value
     });
     hydrateSettingsForm(saved);
     els.settingsFeedback.textContent = 'Configuração guardada.';

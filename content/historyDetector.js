@@ -7,7 +7,14 @@
 
   function isGameFrame() {
     const host = (window.location.hostname || '').toLowerCase();
-    return host.includes('aviator.studio') || (window.self !== window.top && !host.includes('premierbet.co.mz'));
+    const path = (window.location.pathname || '').toLowerCase();
+    if (host.includes('aviator.studio') || host.includes('spribegaming.com') || host.includes('spribe.io')) {
+      return true;
+    }
+    if (host.includes('elephantbet.co.mz') && path.includes('aviator')) {
+      return true;
+    }
+    return window.self !== window.top && !host.includes('premierbet.co.mz') && !host.includes('elephantbet.co.mz');
   }
 
   function isAviatorUrl() {
@@ -67,9 +74,9 @@
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) continue;
       // Apenas barra superior (ignora tabela de apostas abaixo)
-      if (rect.top < 0 || rect.top > 110) continue;
-      // Ignora a metade esquerda antes da barra de histórico (onde está o logo/saldo)
-      if (rect.left < window.innerWidth * 0.25) continue;
+      if (rect.top < 0 || rect.top > 115) continue;
+      // Ignora a área inicial à esquerda antes da barra de histórico (onde está o logo/saldo)
+      if (rect.left < window.innerWidth * 0.20) continue;
 
       rowItems.push({ el, val, left: rect.left, centerY: rect.top + rect.height / 2 });
     }
