@@ -286,6 +286,7 @@ export function exportDailyReportToCSV(rows) {
 export function exportSessionsToCSV(sessions) {
   const headers = [
     'ID_Sessao',
+    'Casa',
     'Inicio',
     'Fim',
     'Duracao_Min',
@@ -300,8 +301,8 @@ export function exportSessionsToCSV(sessions) {
     'Vitorias',
     'Derrotas',
     'Max_Perdas_Consecutivas',
-    'Saldo_PremierBet_Inicio',
-    'Saldo_PremierBet_Fim',
+    'Saldo_Conta_Inicio',
+    'Saldo_Conta_Fim',
     'Nota'
   ];
 
@@ -309,6 +310,7 @@ export function exportSessionsToCSV(sessions) {
     const sum = s.summary || {};
     return [
       s.id,
+      s.platform || '',
       s.startedAt || '',
       s.endedAt || '',
       sum.durationMinutes ?? 0,

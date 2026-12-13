@@ -9,6 +9,7 @@ import { getMultiplierColor } from './components/charts.js';
 
 const els = {
   statusDot: document.getElementById('statusDot'),
+  btnSoundToggle: document.getElementById('btnSoundToggle'),
   connBadge: document.getElementById('connBadge'),
   detectedBalance: document.getElementById('detectedBalance'),
   detectedMeta: document.getElementById('detectedMeta'),
@@ -16,6 +17,11 @@ const els = {
   sessionStatus: document.getElementById('sessionStatus'),
   lossText: document.getElementById('lossText'),
   lossBar: document.getElementById('lossBar'),
+  btnEditLoss: document.getElementById('btnEditLoss'),
+  lossEditForm: document.getElementById('lossEditForm'),
+  lossInput: document.getElementById('lossInput'),
+  btnResetLossAuto: document.getElementById('btnResetLossAuto'),
+  btnCancelLoss: document.getElementById('btnCancelLoss'),
   profitText: document.getElementById('profitText'),
   btnEditGoal: document.getElementById('btnEditGoal'),
   goalEditForm: document.getElementById('goalEditForm'),
@@ -49,6 +55,36 @@ let currentState = null;
 let cooldownTimerId = null;
 let activePauseMinutes = 5;
 let celebratedSessionId = null;
+let lastSoundAlertKey = null;
+
+function playAlertTone(kind = 'warning') {
+  if (currentState?.settings?.soundEnabled === false) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const tones = kind === 'success'
+      ? [523.25, 659.25]
+      : kind === 'critical'
+        ? [280, 220]
+        : [440, 440];
+    tones.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.12);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.14);
+      osc.stop(ctx.currentTime + idx * 0.14 + 0.13);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 500);
+  } catch (_e) {
+    // ignorar se AudioContext não estiver disponível
+  }
+}
 
 function launchConfetti() {
   const canvas = els.confettiCanvas;
@@ -131,6 +167,14 @@ async function render() {
   const state = await getAllState();
   currentState = state;
   const { settings, connection, detectedBalance, balanceHistory, rounds, activeSession, liveStakes } = state;
+
+  // Estado do botão de som
+  if (els.btnSoundToggle) {
+    const soundOn = settings.soundEnabled !== false;
+    els.btnSoundToggle.textContent = soundOn ? '🔊' : '🔇';
+    els.btnSoundToggle.classList.toggle('muted-off', !soundOn);
+    els.btnSoundToggle.title = soundOn ? 'Som dos alertas ligado (clique para silenciar)' : 'Som dos alertas silenciado (clique para activar)';
+  }
 
   // Verificar em tempo real se existe uma aba ABERTA NO JOGO AVIATOR (PremierBet ou ElephantBet) e se o ping é recente (< 20s)
   const openTabs = await new Promise((resolve) => {
@@ -305,11 +349,26 @@ async function render() {
     liveStakes: effectiveStatus === 'connected' ? liveStakes : null
   });
 
-  // Alertas de tempo diário acumulado (prevenção de jogo excessivo)
+  // Alertas de tempo diário acumulado e limite de perda diário
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const pastTodaySessions = (state.sessions || []).filter((s) => (s.startedAt || '').slice(0, 10) === todayStr);
+  const pastTodayPnL = pastTodaySessions.reduce((acc, s) => acc + (Number(s.summary?.netPnL) || 0), 0);
+  const dailyNetPnL = Math.round((pastTodayPnL + (activeSession?.active ? displayPnL : 0)) * 100) / 100;
+  const dailyLossLimit = Number(settings.dailyLossLimit ?? 0);
+  const dailyLossReached = dailyLossLimit > 0 && dailyNetPnL <= -dailyLossLimit;
+
+  if (dailyLossReached) {
+    alerts.push({
+      id: 'daily_loss_limit',
+      severity: 'critical',
+      suggestedPauseMinutes: 60,
+      title: `Limite diário atingido (${formatMT(dailyNetPnL, displayCurrency)})`,
+      message: `As perdas acumuladas hoje atingiram o limite diário de ${formatMT(dailyLossLimit, displayCurrency)}. Pare por hoje.`
+    });
+  }
+
   if (activeSession?.active) {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const pastTodayMin = (state.sessions || [])
-      .filter((s) => (s.startedAt || '').slice(0, 10) === todayStr)
+    const pastTodayMin = pastTodaySessions
       .reduce((acc, s) => acc + (Number(s.summary?.durationMinutes) || 0), 0);
     const dailyTotalMin = pastTodayMin + metrics.elapsedMinutes;
     if (dailyTotalMin >= 180) {
@@ -347,16 +406,25 @@ async function render() {
     els.btnCooldown.textContent = activePauseMinutes >= 60
       ? `Parar ${Math.round(activePauseMinutes / 60)}h`
       : `Pausa ${activePauseMinutes}m`;
+
+    const soundKey = `${activeSession?.id || 'idle'}_${top.id}`;
+    if (lastSoundAlertKey !== soundKey) {
+      lastSoundAlertKey = soundKey;
+      playAlertTone(sevClass);
+    }
   } else {
     els.alertBanner.className = 'alert hidden';
     activePauseMinutes = 5;
     els.btnCooldown.textContent = 'Pausa 5m';
   }
 
-  // Mensagem clara em baixo: offline / sem saldo / a ganhar / no prejuízo / equilibrado
+  // Mensagem clara em baixo: offline / limite diário / sem saldo / a ganhar / no prejuízo / equilibrado
   if (effectiveStatus !== 'connected') {
     els.sessionStatusBanner.textContent = effectiveMessage;
     els.sessionStatusBanner.className = 'status-msg neutral';
+  } else if (dailyLossReached) {
+    els.sessionStatusBanner.textContent = `Limite diário atingido (${formatMT(dailyNetPnL, displayCurrency)}) - pare por hoje.`;
+    els.sessionStatusBanner.className = 'status-msg loss-high';
   } else if (detectedBalance && typeof detectedBalance.value === 'number' && detectedBalance.value <= 0) {
     els.sessionStatusBanner.textContent = 'Sem saldo disponível - evite depositar por impulso.';
     els.sessionStatusBanner.className = 'status-msg loss-high';
@@ -375,8 +443,9 @@ async function render() {
   } else if (displayPnL >= profitTarget || activeSession?.profitTargetReachedAt) {
     const playsAfter = Number(activeSession?.playsAfterTarget || 0);
     const left = Math.max(0, 2 - playsAfter);
+    const targetPauseMin = Number(settings.autoPauseTargetMinutes ?? 15);
     els.sessionStatusBanner.textContent = activeSession?.autoPauseTriggeredForTarget
-      ? `Meta atingida! Pausa de 15m activada para proteger o lucro.`
+      ? `Meta atingida! Pausa de ${targetPauseMin}m activada para proteger o lucro.`
       : `Meta atingida! Clique em Terminar (${left} jogada(s) até pausa auto).`;
     els.sessionStatusBanner.className = 'status-msg profit';
     if (activeSession?.id && celebratedSessionId !== activeSession.id) {
@@ -415,6 +484,57 @@ async function render() {
       els.recentChips.appendChild(chip);
     }
   }
+}
+
+if (els.btnSoundToggle) {
+  els.btnSoundToggle.addEventListener('click', async () => {
+    const nextSound = currentState?.settings?.soundEnabled === false;
+    await saveSettings({ soundEnabled: nextSound });
+    await render();
+  });
+}
+
+if (els.btnEditLoss) {
+  els.btnEditLoss.addEventListener('click', () => {
+    els.lossInput.value = currentState?.settings?.sessionLossLimit ?? 100;
+    els.lossEditForm.classList.remove('hidden');
+    els.lossInput.focus();
+    els.lossInput.select();
+  });
+}
+
+if (els.btnCancelLoss) {
+  els.btnCancelLoss.addEventListener('click', () => {
+    els.lossEditForm.classList.add('hidden');
+  });
+}
+
+if (els.btnResetLossAuto) {
+  els.btnResetLossAuto.addEventListener('click', async () => {
+    const bal = currentState?.activeSession?.active && typeof currentState.activeSession.detectedBalanceStart === 'number'
+      ? currentState.activeSession.detectedBalanceStart
+      : currentState?.detectedBalance?.value;
+    const lossLim = typeof bal === 'number' && bal > 0 ? Math.max(1, Math.round(bal * 0.1)) : 100;
+    const warnLim = typeof bal === 'number' && bal > 0 ? Math.max(1, Math.round(bal * 0.05)) : 50;
+    await saveSettings({ sessionLossLimit: lossLim, warningLossThreshold: warnLim, autoLossLimit: true });
+    els.lossEditForm.classList.add('hidden');
+    await render();
+  });
+}
+
+if (els.lossEditForm) {
+  els.lossEditForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const val = Number(els.lossInput.value);
+    if (!Number.isFinite(val) || val < 1) return;
+    await saveSettings({
+      sessionLossLimit: val,
+      warningLossThreshold: Math.max(1, Math.round(val * 0.5)),
+      autoLossLimit: false
+    });
+    els.lossEditForm.classList.add('hidden');
+    await render();
+  });
 }
 
 els.btnEditGoal.addEventListener('click', () => {

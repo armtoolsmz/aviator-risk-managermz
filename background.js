@@ -42,7 +42,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
         balanceDropAlertPercent: 10,
         analysisWindow: 50,
         autoPauseLossMinutes: 30,
-        autoPauseTargetMinutes: 15
+        autoPauseTargetMinutes: 15,
+        dailyLossLimit: 0,
+        soundEnabled: true
       }
     });
   }

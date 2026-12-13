@@ -40,6 +40,13 @@ import {
 
 let appState = null;
 let settingsHydrated = false;
+let platformFilter = 'all';
+
+function filterSessionsByPlatform(sessions, plat) {
+  const list = sessions || [];
+  if (!plat || plat === 'all') return list;
+  return list.filter((s) => (s.platform || '').toLowerCase() === plat.toLowerCase());
+}
 let dailyReportRange = '7d';
 
 // Navegação por abas
@@ -146,7 +153,9 @@ const els = {
   cfgDropPct: document.getElementById('cfgDropPct'),
   cfgAutoPauseLoss: document.getElementById('cfgAutoPauseLoss'),
   cfgAutoPauseTarget: document.getElementById('cfgAutoPauseTarget'),
+  cfgDailyLossLimit: document.getElementById('cfgDailyLossLimit'),
   settingsFeedback: document.getElementById('settingsFeedback'),
+  platformFilterSelector: document.getElementById('platformFilterSelector'),
   btnExportSessionsCsv: document.getElementById('btnExportSessionsCsv'),
   dailyFilterSelector: document.getElementById('dailyFilterSelector'),
   btnExportDailyCsv: document.getElementById('btnExportDailyCsv'),
@@ -363,7 +372,12 @@ async function renderAll() {
     });
   }
   renderDailyReportTable(dailyRows, displayCurrency);
-  renderSessionsTable(sessions, daily);
+  if (els.platformFilterSelector) {
+    els.platformFilterSelector.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.platform === platformFilter);
+    });
+  }
+  renderSessionsTable(filterSessionsByPlatform(sessions, platformFilter), daily);
 
   // Preencher configuração apenas na primeira carga para não interromper edição
   if (!settingsHydrated) {
@@ -606,6 +620,7 @@ function hydrateSettingsForm(s) {
   els.cfgDropPct.value = s.balanceDropAlertPercent;
   if (els.cfgAutoPauseLoss) els.cfgAutoPauseLoss.value = s.autoPauseLossMinutes ?? 30;
   if (els.cfgAutoPauseTarget) els.cfgAutoPauseTarget.value = s.autoPauseTargetMinutes ?? 15;
+  if (els.cfgDailyLossLimit) els.cfgDailyLossLimit.value = s.dailyLossLimit ?? 0;
 }
 
 // Event Listeners
@@ -741,7 +756,8 @@ els.settingsForm.addEventListener('submit', async (e) => {
       maxSessionMinutes: els.cfgMaxMinutes.value,
       balanceDropAlertPercent: els.cfgDropPct.value,
       autoPauseLossMinutes: els.cfgAutoPauseLoss?.value,
-      autoPauseTargetMinutes: els.cfgAutoPauseTarget?.value
+      autoPauseTargetMinutes: els.cfgAutoPauseTarget?.value,
+      dailyLossLimit: els.cfgDailyLossLimit?.value
     });
     hydrateSettingsForm(saved);
     els.settingsFeedback.textContent = 'Configuração guardada.';
@@ -803,8 +819,24 @@ els.btnSaveManualBalance.addEventListener('click', async () => {
   }
 });
 
+if (els.platformFilterSelector) {
+  els.platformFilterSelector.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    platformFilter = btn.dataset.platform || 'all';
+    renderAll();
+  });
+}
+
 els.btnForceScan.addEventListener('click', () => {
-  chrome.tabs.query({ url: ['https://premierbet.co.mz/*', 'https://www.premierbet.co.mz/*'] }, (tabs) => {
+  chrome.tabs.query({
+    url: [
+      'https://premierbet.co.mz/*',
+      'https://www.premierbet.co.mz/*',
+      'https://elephantbet.co.mz/*',
+      'https://www.elephantbet.co.mz/*'
+    ]
+  }, (tabs) => {
     if (tabs && tabs.length > 0) {
       chrome.tabs.sendMessage(tabs[0].id, { type: 'ARM_FORCE_SCAN' }, () => {
         void chrome.runtime.lastError;

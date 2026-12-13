@@ -27,7 +27,9 @@ export const DEFAULT_SETTINGS = {
   balanceDropAlertPercent: 10,
   analysisWindow: 50,
   autoPauseLossMinutes: 30,
-  autoPauseTargetMinutes: 15
+  autoPauseTargetMinutes: 15,
+  dailyLossLimit: 0,
+  soundEnabled: true
 };
 
 export async function getStorage(keys) {
@@ -83,7 +85,13 @@ export async function saveSettings(partial) {
       ? Number(partial.analysisWindow)
       : current.analysisWindow,
     autoPauseLossMinutes: Math.max(1, Math.min(240, parseInt(partial.autoPauseLossMinutes ?? current.autoPauseLossMinutes, 10) || 30)),
-    autoPauseTargetMinutes: Math.max(1, Math.min(240, parseInt(partial.autoPauseTargetMinutes ?? current.autoPauseTargetMinutes, 10) || 15))
+    autoPauseTargetMinutes: Math.max(1, Math.min(240, parseInt(partial.autoPauseTargetMinutes ?? current.autoPauseTargetMinutes, 10) || 15)),
+    dailyLossLimit: partial.dailyLossLimit !== undefined
+      ? Math.max(0, Math.min(10000000, Number(partial.dailyLossLimit) || 0))
+      : Number(current.dailyLossLimit ?? 0),
+    soundEnabled: typeof partial.soundEnabled === 'boolean'
+      ? partial.soundEnabled
+      : Boolean(current.soundEnabled ?? true)
   };
 
   if (next.minBet > next.maxBet) {

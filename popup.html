@@ -12,9 +12,12 @@
     <header class="header">
       <div class="brand">
         <span id="statusDot" class="dot"></span>
-        <span class="title">Aviator Risk Manager <small id="extVersion" class="muted">v2.19.0</small></span>
+        <span class="title">Aviator Risk Manager <small id="extVersion" class="muted">v2.20.0</small></span>
       </div>
-      <span id="connBadge" class="badge badge-waiting">A aguardar</span>
+      <div class="header-right">
+        <button id="btnSoundToggle" type="button" class="icon-btn" title="Som dos alertas ligado/desligado">🔊</button>
+        <span id="connBadge" class="badge badge-waiting">A aguardar</span>
+      </div>
     </header>
 
     <section class="balances">
@@ -34,8 +37,16 @@
     <section class="card compact">
       <div class="row-between">
         <span class="label">Limite de Perda</span>
-        <span id="lossText" class="mono">0 / 100 MZN</span>
+        <button id="btnEditLoss" type="button" class="inline-edit-trigger" title="Alterar limite de perda manualmente">
+          <span id="lossText" class="mono">0 / 100 MZN</span> ✎
+        </button>
       </div>
+      <form id="lossEditForm" class="goal-edit-row hidden">
+        <input id="lossInput" type="number" min="1" step="1" placeholder="Novo limite" required />
+        <button type="submit" class="btn-mini">OK</button>
+        <button id="btnResetLossAuto" type="button" class="btn-mini ghost" title="Voltar ao padrão (10% da banca)">10%</button>
+        <button id="btnCancelLoss" type="button" class="btn-mini ghost">✕</button>
+      </form>
       <div class="bar-track">
         <div id="lossBar" class="bar-fill" style="width: 0%"></div>
       </div>

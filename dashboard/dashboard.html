@@ -344,6 +344,10 @@
                   <label for="cfgAutoPauseTarget">Pausa Auto Meta (min)</label>
                   <input id="cfgAutoPauseTarget" type="number" step="1" min="1" max="240" required />
                 </div>
+                <div class="field">
+                  <label for="cfgDailyLossLimit">Limite Diário (MT, 0=off)</label>
+                  <input id="cfgDailyLossLimit" type="number" step="1" min="0" required />
+                </div>
               </div>
               <div class="form-actions">
                 <button type="submit" class="btn btn-primary">Guardar Configuração</button>
@@ -417,7 +421,14 @@
         <div class="card">
           <div class="card-header">
             <h3>Histórico de Sessões Guardadas</h3>
-            <span id="sessionsCount" class="meta-text">0 sessões</span>
+            <div class="toolbar-actions">
+              <div class="segmented" id="platformFilterSelector">
+                <button type="button" data-platform="all" class="seg-btn active">Todas</button>
+                <button type="button" data-platform="PremierBet" class="seg-btn">PremierBet</button>
+                <button type="button" data-platform="ElephantBet" class="seg-btn">ElephantBet</button>
+              </div>
+              <span id="sessionsCount" class="meta-text">0 sessões</span>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
